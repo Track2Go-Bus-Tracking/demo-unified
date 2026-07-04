@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CommutAI — Conductor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="device">
+  <div class="notch"></div>
+  <div class="app" id="app">
+
+    <!-- ============ LOGIN ============ -->
+    <section class="screen active" data-screen="login">
+      <div class="auth-hero">
+        <div class="auth-badge"><i class="fa-solid fa-id-card-clip"></i></div>
+        <h2>Conductor Login</h2>
+        <p>CommutAI Crew Access</p>
+      </div>
+      <form class="auth-form" data-nav="dashboard" data-toast="Logged in · Shift started">
+        <label class="field">
+          <span>Employee ID</span>
+          <input type="text" placeholder="CDR-00214" value="CDR-00214">
+        </label>
+        <label class="field">
+          <span>Password</span>
+          <input type="password" placeholder="••••••••" value="••••••••">
+        </label>
+        <button type="submit" class="btn-primary">Start shift</button>
+      </form>
+      <p class="auth-guard"><i class="fa-solid fa-shield-halved"></i> LGU‑verified crew account</p>
+    </section>
+
+    <!-- ============ DASHBOARD ============ -->
+    <section class="screen" data-screen="dashboard">
+      <header class="dash-header">
+        <div>
+          <p class="greet">On duty</p>
+          <h2 id="dash-vehicle">Bus 014</h2>
+        </div>
+        <button class="avatar-btn" data-nav="settings">MU</button>
+      </header>
+
+      <div class="route-banner glass">
+        <div class="route-banner-row">
+          <span class="pill pill-live"><i class="fa-solid fa-circle blink"></i> On trip</span>
+          <span class="route-banner-plate">Plate KRT‑2291</span>
+        </div>
+        <h3 id="dash-route">Manolo Fortich ⇄ Agora</h3>
+        <div class="route-banner-loc"><i class="fa-solid fa-location-dot"></i> <span id="dash-location">Passing Barangay Alae</span></div>
+        <div class="progress-track"><div class="progress-fill" id="dash-progress" style="width:38%"></div></div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-card">
+          <span class="stat-label">Passengers</span>
+          <span class="stat-value" id="dash-passengers">33</span>
+          <i class="fa-solid fa-users stat-icon"></i>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Seats free</span>
+          <span class="stat-value" id="dash-seats">12</span>
+          <i class="fa-solid fa-chair stat-icon"></i>
+        </div>
+      </div>
+
+      <div class="action-grid">
+        <button class="action-tile action-tile--primary" data-nav="scan">
+          <i class="fa-solid fa-qrcode"></i>
+          <span>Scan QR</span>
+        </button>
+        <button class="action-tile" data-nav="passengers">
+          <i class="fa-solid fa-list-check"></i>
+          <span>Passenger List</span>
+        </button>
+        <button class="action-tile action-tile--walkin" data-nav="walkin">
+          <i class="fa-solid fa-person-walking-arrow-right"></i>
+          <span>Walk-in</span>
+        </button>
+        <button class="action-tile" data-nav="tripinfo">
+          <i class="fa-solid fa-route"></i>
+          <span>Trip Info</span>
+        </button>
+        <button class="action-tile action-tile--danger" id="emergency-open">
+          <i class="fa-solid fa-triangle-exclamation"></i>
+          <span>Emergency</span>
+        </button>
+      </div>
+
+      <div class="section-row"><h4>Recent check‑ins</h4><a data-nav="passengers">See all</a></div>
+      <div class="mini-checkin-list" id="mini-checkin-list"></div>
+    </section>
+
+    <!-- ============ SCAN QR ============ -->
+    <section class="screen" data-screen="scan">
+      <div class="topbar">
+        <button class="icon-btn" data-nav="dashboard"><i class="fa-solid fa-arrow-left"></i></button>
+        <h3>Scan passenger QR</h3>
+        <span></span>
+      </div>
+
+      <div class="scanner-frame">
+        <div class="scanner-corner scanner-corner--tl"></div>
+        <div class="scanner-corner scanner-corner--tr"></div>
+        <div class="scanner-corner scanner-corner--bl"></div>
+        <div class="scanner-corner scanner-corner--br"></div>
+        <div class="scanner-laser" id="scanner-laser"></div>
+        <i class="fa-solid fa-qrcode scanner-placeholder"></i>
+      </div>
+      <p class="scanner-hint" id="scanner-hint">Position the passenger's QR ticket inside the frame</p>
+      <p class="scan-current-stop" id="scan-current-stop">Current stop: Sumilao</p>
+      <div class="scan-mode-toggle">
+        <button class="mode-btn active" data-scan-mode="board" id="scan-mode-board">Board</button>
+        <button class="mode-btn" data-scan-mode="alight" id="scan-mode-alight">Alight</button>
+      </div>
+      <button class="btn-primary" id="scan-btn">Scan</button>
+      <div class="discount-toggle" id="discount-toggle">
+        <button class="discount-btn active" data-discount="regular">Regular</button>
+        <button class="discount-btn" data-discount="student">Student</button>
+        <button class="discount-btn" data-discount="pwd">PWD</button>
+      </div>
+
+      <div class="scan-result" id="scan-result" hidden>
+        <div class="scan-result-head" id="scan-result-head">
+          <i class="fa-solid fa-circle-check"></i>
+          <span id="scan-result-status">Checked in</span>
+          <span class="scan-success-badge" id="scan-success-badge" hidden>Scan successful</span>
+        </div>
+        <div class="scan-result-body">
+          <div class="ticket-row"><span>Passenger</span><strong id="scan-name">—</strong></div>
+          <div class="ticket-row"><span>Destination</span><strong id="scan-dest">—</strong></div>
+          <div class="ticket-row"><span>Boarding stop</span><strong id="scan-boarding">—</strong></div>
+          <div class="ticket-row fare-due-row" id="fare-due-row" hidden><span>Fare due</span><strong id="fare-due">₱0.00</strong></div>
+          <div class="ticket-row"><span>Discount</span><strong id="scan-discount">Regular</strong></div>
+          <div class="ticket-row"><span>Status</span><strong id="scan-status">—</strong></div>
+          <div class="ticket-row"><span>Check‑in time</span><strong id="scan-time">—</strong></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ WALK-IN PICKUP ============ -->
+    <section class="screen" data-screen="walkin">
+      <div class="topbar">
+        <button class="icon-btn" data-nav="dashboard"><i class="fa-solid fa-arrow-left"></i></button>
+        <h3>Walk-in passenger</h3>
+        <span></span>
+      </div>
+
+      <div class="walkin-hero">
+        <div class="walkin-hero-icon"><i class="fa-solid fa-person-walking-arrow-right"></i></div>
+        <p class="walkin-hero-text">Generate a temporary QR ticket for passengers who did not register in the app.</p>
+      </div>
+
+      <form class="walkin-form" id="walkin-form">
+        <label class="field">
+          <span>Passenger name <span class="field-required">*</span></span>
+          <input type="text" id="walkin-name" placeholder="e.g. Maria Santos" autocomplete="off" required>
+        </label>
+
+        <label class="field">
+          <span>Boarding stop <span class="field-required">*</span></span>
+          <select id="walkin-stop" required></select>
+        </label>
+
+        <div class="field">
+          <span>Passenger type</span>
+          <div class="walkin-type-row" id="walkin-type-row">
+            <button type="button" class="walkin-type-btn active" data-ptype="Regular">Regular</button>
+            <button type="button" class="walkin-type-btn" data-ptype="Student">Student</button>
+            <button type="button" class="walkin-type-btn" data-ptype="Senior Citizen">Senior</button>
+            <button type="button" class="walkin-type-btn" data-ptype="PWD">PWD</button>
+          </div>
+        </div>
+
+        <div class="walkin-fare-preview" id="walkin-fare-preview">
+          <span class="walkin-fare-label">Estimated fare</span>
+          <span class="walkin-fare-value" id="walkin-fare-value">₱65.00</span>
+        </div>
+
+        <button type="submit" class="btn-primary" id="walkin-submit-btn">
+          <i class="fa-solid fa-qrcode"></i> Generate Temporary QR
+        </button>
+      </form>
+    </section>
+
+    <!-- Walk-in QR Modal -->
+    <div class="modal-overlay" id="walkin-qr-modal">
+      <div class="modal-card walkin-qr-card">
+        <div class="walkin-qr-header">
+          <span class="walkin-qr-badge"><i class="fa-solid fa-clock"></i> Temporary</span>
+          <span class="ticket-brand-sm">CommutAI</span>
+        </div>
+        <canvas id="walkin-qr-canvas" width="180" height="180"></canvas>
+        <p class="walkin-qr-code" id="walkin-qr-code">TMP-XXXXXX</p>
+        <div class="walkin-qr-details">
+          <div class="walkin-qr-row"><span>Passenger</span><strong id="walkin-qr-name">—</strong></div>
+          <div class="walkin-qr-row"><span>Type</span><strong id="walkin-qr-type">Regular</strong></div>
+          <div class="walkin-qr-row"><span>Boarding</span><strong id="walkin-qr-stop">—</strong></div>
+          <div class="walkin-qr-row"><span>Fare</span><strong id="walkin-qr-fare">₱65.00</strong></div>
+        </div>
+        <p class="walkin-qr-note">Show this code to the conductor for boarding verification. Valid for this trip only.</p>
+        <button class="btn-primary" id="walkin-qr-board"><i class="fa-solid fa-circle-check"></i> Confirm Boarding</button>
+        <button class="btn-ghost-block" id="walkin-qr-close">Cancel</button>
+      </div>
+    </div>
+
+    <!-- ============ PASSENGER LIST ============ -->
+    <section class="screen" data-screen="passengers">
+      <div class="topbar">
+        <button class="icon-btn" data-nav="dashboard"><i class="fa-solid fa-arrow-left"></i></button>
+        <h3>Passenger list</h3>
+        <span></span>
+      </div>
+      <div class="search-bar"><i class="fa-solid fa-magnifying-glass"></i><input id="passenger-search" placeholder="Search passenger name"></div>
+      <div class="filter-row">
+        <button class="filter-chip active" data-filter="all">All</button>
+        <button class="filter-chip" data-filter="checked">Checked in</button>
+        <button class="filter-chip" data-filter="pending">Pending</button>
+      </div>
+      <div class="passenger-list" id="passenger-list"></div>
+    </section>
+
+    <!-- ============ TRIP INFO ============ -->
+    <section class="screen" data-screen="tripinfo">
+      <div class="topbar">
+        <button class="icon-btn" data-nav="dashboard"><i class="fa-solid fa-arrow-left"></i></button>
+        <h3>Trip information</h3>
+        <span></span>
+      </div>
+      <div class="trip-detail-card glass">
+        <div class="trip-line">
+          <div class="trip-dot trip-dot--start"></div>
+          <div>
+            <p class="trip-place">Manolo Fortich Terminal</p>
+            <p class="trip-time">Departed 2:10 PM</p>
+          </div>
+        </div>
+        <div class="trip-connector"></div>
+        <div class="trip-line">
+          <div class="trip-dot trip-dot--end"></div>
+          <div>
+            <p class="trip-place">Agora Terminal, Cagayan de Oro</p>
+            <p class="trip-time">ETA 3:05 PM</p>
+          </div>
+        </div>
+      </div>
+      <div class="info-grid">
+        <div class="info-chip"><span>Vehicle</span><strong>Bus 014</strong></div>
+        <div class="info-chip"><span>Driver</span><strong>R. Ramos</strong></div>
+        <div class="info-chip"><span>Seats</span><strong>25</strong></div>
+        <div class="info-chip"><span>Standing</span><strong>10</strong></div>
+        <div class="info-chip"><span>Onboard</span><strong id="tripinfo-onboard">33</strong></div>
+        <div class="info-chip"><span>Distance</span><strong>28.4 km</strong></div>
+      </div>
+      <div class="section-row"><h4>Trip progress</h4></div>
+      <div class="progress-track"><div class="progress-fill" id="tripinfo-progress" style="width:38%"></div></div>
+      <p class="progress-caption">Passed Barangay Alae · Next stop: Sumilao</p>
+
+      <div class="section-row"><h4>Stop timeline</h4></div>
+      <div class="timeline" id="stop-timeline"></div>
+    </section>
+
+    <!-- ============ SETTINGS ============ -->
+    <section class="screen" data-screen="settings">
+      <div class="topbar">
+        <button class="icon-btn" data-nav="dashboard"><i class="fa-solid fa-arrow-left"></i></button>
+        <h3>Settings</h3>
+        <span></span>
+      </div>
+      <div class="profile-summary glass">
+        <div class="profile-avatar">MU</div>
+        <div>
+          <p class="profile-summary-name">Marites Uy</p>
+          <p class="profile-summary-role">Conductor · CDR‑00214</p>
+        </div>
+      </div>
+      <div class="settings-group">
+        <p class="settings-label">Preferences</p>
+        <div class="settings-row">
+          <span><i class="fa-solid fa-moon"></i> Dark mode</span>
+          <label class="switch"><input type="checkbox" id="dark-toggle"><span class="slider"></span></label>
+        </div>
+        <div class="settings-row">
+          <span><i class="fa-solid fa-volume-high"></i> Scan sound</span>
+          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+        </div>
+        <div class="settings-row">
+          <span><i class="fa-solid fa-location-crosshairs"></i> GPS broadcast</span>
+          <label class="switch"><input type="checkbox" checked><span class="slider"></span></label>
+        </div>
+      </div>
+      <div class="settings-group">
+        <p class="settings-label">Shift</p>
+        <div class="settings-row"><span><i class="fa-solid fa-clock"></i> Shift started</span><strong>2:10 PM</strong></div>
+        <div class="settings-row"><span><i class="fa-solid fa-bus"></i> Assigned vehicle</span><strong>Bus 014</strong></div>
+      </div>
+      <button class="btn-block-danger" data-logout="true" data-toast="Shift ended">
+        <i class="fa-solid fa-right-from-bracket"></i> End shift &amp; log out
+      </button>
+    </section>
+
+    <!-- ============ EMERGENCY MODAL ============ -->
+    <div class="modal-overlay" id="emergency-modal">
+      <div class="modal-card">
+        <div class="modal-alert-icon"><i class="fa-solid fa-triangle-exclamation"></i></div>
+        <h3>Emergency alert</h3>
+        <p class="modal-copy">This will immediately notify the Terminal Administrator and dispatch team with your current location.</p>
+        <div class="modal-location">
+          <i class="fa-solid fa-location-dot"></i>
+          <div>
+            <strong>Current location</strong>
+            <span id="modal-location-text">Along Sayre Highway, Brgy. Alae, Manolo Fortich</span>
+          </div>
+        </div>
+        <button class="btn-block-danger" id="emergency-confirm"><i class="fa-solid fa-bell"></i> Send emergency alert</button>
+        <button class="btn-ghost-block" id="emergency-cancel">Cancel</button>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="emergency-sent-modal">
+      <div class="modal-card modal-card--success">
+        <div class="modal-alert-icon modal-alert-icon--success"><i class="fa-solid fa-circle-check"></i></div>
+        <h3>Alert sent</h3>
+        <p class="modal-copy">Terminal Administrator and dispatch have been notified. Stay safe — help is being coordinated.</p>
+        <button class="btn-primary" id="emergency-close">Close</button>
+      </div>
+    </div>
+
+    <!-- Toast -->
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<script src="../auth.js"></script>
+<script src="script.js"></script>
+</body>
+</html>
