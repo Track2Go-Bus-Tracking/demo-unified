@@ -67,6 +67,16 @@
           <span class="stat-value" id="dash-seats">12</span>
           <i class="fa-solid fa-chair stat-icon"></i>
         </div>
+        <div class="stat-card stat-card--standing">
+          <span class="stat-label">Standing</span>
+          <span class="stat-value" id="dash-standing">0</span>
+          <i class="fa-solid fa-person stat-icon"></i>
+        </div>
+        <div class="stat-card stat-card--standing">
+          <span class="stat-label">Stand. spots left</span>
+          <span class="stat-value" id="dash-standing-left">10</span>
+          <i class="fa-solid fa-person-circle-check stat-icon"></i>
+        </div>
       </div>
 
       <div class="action-grid">
@@ -140,6 +150,28 @@
           <div class="ticket-row"><span>Status</span><strong id="scan-status">—</strong></div>
           <div class="ticket-row"><span>Check‑in time</span><strong id="scan-time">—</strong></div>
         </div>
+      </div>
+
+      <!-- ====== SEAT / STANDING SELECTOR (shown after a successful board scan) ====== -->
+      <div class="seat-assign-panel" id="seat-assign-panel" hidden>
+        <div class="seat-assign-head">
+          <i class="fa-solid fa-chair"></i>
+          <span>Where will this passenger sit?</span>
+        </div>
+        <p class="seat-assign-copy">Select seat or standing to confirm boarding and update occupancy.</p>
+        <div class="seat-assign-options">
+          <button class="seat-opt-btn" id="seat-opt-seat">
+            <i class="fa-solid fa-chair"></i>
+            <span>Seat</span>
+            <small id="seat-opt-seat-count">— free</small>
+          </button>
+          <button class="seat-opt-btn seat-opt-btn--standing" id="seat-opt-standing">
+            <i class="fa-solid fa-person"></i>
+            <span>Standing</span>
+            <small id="seat-opt-standing-count">— spots</small>
+          </button>
+        </div>
+        <p class="seat-assign-warning" id="seat-assign-warning" hidden></p>
       </div>
     </section>
 

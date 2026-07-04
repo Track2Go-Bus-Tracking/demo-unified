@@ -10,7 +10,7 @@ const DB = {
   ],
 
   schedules: [
-    { time: "2:10 PM", route: "Manolo Fortich ⇄ Cagayan de Oro", vehicle: "Bus 014", status: "ontime" },
+    { time: "2:10 PM", route: "Manolo Fortich ⇄ Agora", vehicle: "Bus 014", status: "ontime" },
   ],
 
   notifications: [
@@ -34,7 +34,7 @@ const DB = {
   ],
 };
 
-let kpi = { vehicles: 18, passengers: 2431, occupancy: 71, trips: 156, revenue: 158010 };
+let kpi = { vehicles: 1, passengers: 248, occupancy: 94, trips: 8, revenue: 16120 };
 let monitor = { count: 184, occupancy: 61, wait: 6 };
 
 /* ---------- Navigation ---------- */
@@ -95,10 +95,15 @@ function renderKPIs(){
 }
 
 function tickKPIs(){
-  kpi.passengers += Math.floor(Math.random() * 6);
-  kpi.revenue += Math.floor(Math.random() * 6) * 60;
-  kpi.occupancy = Math.max(40, Math.min(95, kpi.occupancy + (Math.random() > 0.5 ? 1 : -1)));
-  if(Math.random() > 0.85) kpi.trips += 1;
+  // Single bus: max 35 passengers per trip, ~8 trips per day
+  // Increment passengers only if not exceeding realistic daily max (~280)
+  if(kpi.passengers < 280){
+    kpi.passengers += Math.floor(Math.random() * 2);
+  }
+  kpi.revenue += Math.floor(Math.random() * 2) * 65; // Base fare ₱65
+  kpi.occupancy = Math.max(70, Math.min(100, kpi.occupancy + (Math.random() > 0.5 ? 1 : -1)));
+  // Trips increment less frequently (1 bus can't do many simultaneous trips)
+  if(Math.random() > 0.95 && kpi.trips < 10) kpi.trips += 1;
   renderKPIs();
 }
 
@@ -177,9 +182,9 @@ function renderBillboard(){
 }
 
 const announcements = [
-  "Route Manolo Fortich ⇄ Cagayan de Oro has an added trip at 5:30 PM today.",
+  "Route Manolo Fortich ⇄ Agora has an added trip at 5:30 PM today.",
   "Please keep the boarding area clear for arriving passengers.",
-  "Bus 014 is the only active service on the gate display.",
+  "Bus 014 is now boarding at Gate 1.",
   "Terminal information desk is located near Gate 2.",
 ];
 function rotateAnnouncement(){
@@ -251,9 +256,9 @@ function renderSchedules(){
 
 /* ---------- Reports ---------- */
 const reportData = {
-  daily:   { title: "Daily Report — July 1, 2026",  trips: 156, passengers: 2431,  occupancy: "71%", revenue: "₱158,010" },
-  weekly:  { title: "Weekly Report — Jun 25–Jul 1, 2026", trips: 1042, passengers: 16870, occupancy: "68%", revenue: "₱1,096,400" },
-  monthly: { title: "Monthly Report — June 2026",   trips: 4380, passengers: 71200, occupancy: "70%", revenue: "₱4,628,900" },
+  daily:   { title: "Daily Report — July 1, 2026",  trips: 8, passengers: 248,  occupancy: "94%", revenue: "₱16,120" },
+  weekly:  { title: "Weekly Report — Jun 25–Jul 1, 2026", trips: 54, passengers: 1710, occupancy: "91%", revenue: "₱111,150" },
+  monthly: { title: "Monthly Report — June 2026",   trips: 228, passengers: 7332, occupancy: "92%", revenue: "₱476,580" },
 };
 function renderReport(kind){
   const r = reportData[kind];
@@ -290,58 +295,72 @@ function renderNotifications(){
 /* ---------- Charts ---------- */
 let chartTrend, chartOccupancy, chartArrivals;
 function initCharts(){
-  const style = getComputedStyle(document.documentElement);
-  const green = "#2E7D32", yellow = "#F9A825", orange = "#FB8C00", lightGreen = "#A5D6A7";
+  // Safety check: ensure Chart.js library is loaded
+  if(typeof Chart === 'undefined'){
+    console.error('Chart.js library not loaded. Charts will not display.');
+    return;
+  }
 
-  Chart.defaults.font.family = "Manrope, sans-serif";
-  Chart.defaults.color = "#6B7A75";
+  try {
+    const style = getComputedStyle(document.documentElement);
+    const green = "#2E7D32", yellow = "#F9A825", orange = "#FB8C00", lightGreen = "#A5D6A7";
 
-  chartTrend = new Chart(document.getElementById("chart-passenger-trend"), {
-    type: "line",
-    data: {
-      labels: ["Wed","Thu","Fri","Sat","Sun","Mon","Tue"],
-      datasets: [{
-        label: "Passengers",
-        data: [1980, 2105, 2390, 2810, 2640, 2210, 2431],
-        borderColor: green,
-        backgroundColor: "rgba(46,125,50,0.12)",
-        fill: true,
-        tension: 0.4,
-        pointRadius: 4,
-        pointBackgroundColor: green,
-      }]
-    },
-    options: {
-      responsive: true,
-      plugins: { legend: { display: false } },
-      scales: { y: { beginAtZero: false, grid: { color: "rgba(0,0,0,0.05)" } }, x: { grid: { display: false } } }
-    }
-  });
+    Chart.defaults.font.family = "Manrope, sans-serif";
+    Chart.defaults.color = "#6B7A75";
 
-  chartOccupancy = new Chart(document.getElementById("chart-occupancy"), {
-    type: "doughnut",
-    data: {
-      labels: ["Occupied", "Free"],
-      datasets: [{ data: [71, 29], backgroundColor: [green, "#E4EEE4"], borderWidth: 0 }]
-    },
-    options: { responsive: true, plugins: { legend: { position: "bottom" } }, cutout: "68%" }
-  });
+    chartTrend = new Chart(document.getElementById("chart-passenger-trend"), {
+      type: "line",
+      data: {
+        labels: ["Wed","Thu","Fri","Sat","Sun","Mon","Tue"],
+        datasets: [{
+          label: "Passengers",
+          data: [224, 238, 256, 271, 262, 241, 248],
+          borderColor: green,
+          backgroundColor: "rgba(46,125,50,0.12)",
+          fill: true,
+          tension: 0.4,
+          pointRadius: 4,
+          pointBackgroundColor: green,
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: { y: { beginAtZero: false, grid: { color: "rgba(0,0,0,0.05)" } }, x: { grid: { display: false } } }
+      }
+    });
 
-  chartArrivals = new Chart(document.getElementById("chart-arrivals"), {
-    type: "bar",
-    data: {
-      labels: ["6AM","8AM","10AM","12PM","2PM","4PM","6PM"],
-      datasets: [{ label: "Arrivals", data: [8, 14, 11, 17, 20, 15, 9], backgroundColor: yellow, borderRadius: 6 }]
-    },
-    options: {
-      responsive: true,
-      plugins: { legend: { display: false } },
-      scales: { y: { grid: { color: "rgba(0,0,0,0.05)" } }, x: { grid: { display: false } } }
-    }
-  });
+    chartOccupancy = new Chart(document.getElementById("chart-occupancy"), {
+      type: "doughnut",
+      data: {
+        labels: ["Occupied", "Free"],
+        datasets: [{ data: [94, 6], backgroundColor: [green, "#E4EEE4"], borderWidth: 0 }]
+      },
+      options: { responsive: true, plugins: { legend: { position: "bottom" } }, cutout: "68%" }
+    });
+
+    chartArrivals = new Chart(document.getElementById("chart-arrivals"), {
+      type: "bar",
+      data: {
+        labels: ["6AM","8AM","10AM","12PM","2PM","4PM","6PM"],
+        datasets: [{ label: "Arrivals", data: [8, 14, 11, 17, 20, 15, 9], backgroundColor: yellow, borderRadius: 6 }]
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { display: false } },
+        scales: { y: { grid: { color: "rgba(0,0,0,0.05)" } }, x: { grid: { display: false } } }
+      }
+    });
+    
+    console.log('Terminal admin charts initialized successfully');
+  } catch(err) {
+    console.error('Error initializing terminal charts:', err);
+  }
 }
 
 function tickCharts(){
+  if(!chartTrend || !chartOccupancy || !chartArrivals) return; // Safety check
+  
   // passenger trend: nudge last value
   const trendData = chartTrend.data.datasets[0].data;
   trendData[trendData.length - 1] = kpi.passengers;

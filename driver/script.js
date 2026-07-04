@@ -51,8 +51,39 @@ const passengerTypes = ["Regular","Regular","Regular","Student","Senior Citizen"
 
 const WAITING_LOCATIONS = STOPS.map(s => s.name);
 const WAITING_REQUESTS_KEY = "commutai-waiting-requests";
+const OCCUPANCY_STATE_KEY = "commutai-occupancy-state";
 
 let waitingRequests = [];
+
+function loadOccupancyState(){
+  try {
+    const stored = localStorage.getItem(OCCUPANCY_STATE_KEY);
+    if(stored){
+      const state = JSON.parse(stored);
+      trip.passengers = state.passengers || trip.passengers;
+      trip.seats = state.seats || trip.seats;
+      trip.standing = state.standing || trip.standing;
+      trip.capacity = state.capacity || trip.capacity;
+      trip.standingCapacity = state.standingCapacity || trip.standingCapacity;
+      trip.totalCapacity = state.totalCapacity || trip.totalCapacity;
+    }
+  } catch (_) {}
+}
+
+function saveOccupancyState(){
+  try {
+    const state = {
+      passengers: trip.passengers,
+      seats: trip.seats,
+      standing: trip.standing,
+      capacity: trip.capacity,
+      standingCapacity: trip.standingCapacity,
+      totalCapacity: trip.totalCapacity,
+      updatedAt: Date.now()
+    };
+    localStorage.setItem(OCCUPANCY_STATE_KEY, JSON.stringify(state));
+  } catch (_) {}
+}
 
 function loadWaitingRequests(){
   try {
@@ -265,7 +296,6 @@ document.addEventListener("submit", (e)=>{
 
 /* ---------- Splash → Login ---------- */
 window.addEventListener("load", ()=>{
-  loadSharedPassengerLocation();
   loadWaitingRequests();
   setTimeout(()=>{ goTo("login"); }, 2200);
 });
@@ -285,47 +315,26 @@ function renderDashboard(){
   document.getElementById("dash-seats").textContent = trip.seats;
   document.getElementById("dash-trips").textContent = trip.todaysTrips;
 
+  // Standing card — real-time
+  const standingEl = document.getElementById("dash-standing");
+  if(standingEl) standingEl.textContent = trip.standing;
+
   const pill = document.getElementById("trip-status-pill");
   pill.innerHTML = `<i class="fa-solid fa-circle blink"></i> ${trip.status}`;
   pill.className = "pill" + (trip.status === "In Transit" ? " pill-live" : "");
 
   const waitingBadge = document.getElementById("waiting-badge-dashboard");
-  const waitingName = document.getElementById("waiting-passenger-name");
-  const waitingStop = document.getElementById("waiting-passenger-stop");
-  const locationTitle = document.getElementById("passenger-location-title");
-  const locationCopy = document.getElementById("passenger-location-copy");
-  const busFullTitle = document.getElementById("bus-full-title");
-  const busFullCopy = document.getElementById("bus-full-copy");
+  const waitingName  = document.getElementById("waiting-passenger-name");
+  const waitingStop  = document.getElementById("waiting-passenger-stop");
   const waiting = waitingRequests.filter(r => r.status === "waiting");
   waitingBadge.textContent = `${waiting.length} waiting`;
 
-  // Show count instead of individual passenger
   if(waiting.length > 0){
     waitingName.textContent = `${waiting.length} passenger${waiting.length === 1 ? '' : 's'} waiting`;
-    waitingStop.textContent = "View waiting list for details";
+    waitingStop.textContent = waiting[0].placeName || waiting[0].stop || "Location pending";
   } else {
     waitingName.textContent = "No waiting passengers";
     waitingStop.textContent = "No active requests";
-  }
-  if(locationTitle){
-    if(sharedPassengerLocation){
-      locationTitle.textContent = `Shared: ${sharedPassengerLocation.label}`;
-      locationCopy.textContent = "Driver can see the latest passenger pickup location.";
-    } else {
-      locationTitle.textContent = "No location shared";
-      locationCopy.textContent = "Passengers can share location when requesting pickup.";
-    }
-  }
-  if(trip.seats > 0){
-    busFullTitle.textContent = `${trip.seats} seats available`;
-    busFullCopy.textContent = `Up to ${trip.standingCapacity} standing passengers can ride once seats are full.`;
-  } else if(trip.standing < trip.standingCapacity){
-    const standingLeft = Math.max(0, trip.standingCapacity - trip.standing);
-    busFullTitle.textContent = "Seats full";
-    busFullCopy.textContent = `${standingLeft} standing spot${standingLeft === 1 ? "" : "s"} left.`;
-  } else {
-    busFullTitle.textContent = "Bus full";
-    busFullCopy.textContent = "No standing spots left.";
   }
 
   const startBtn = document.getElementById("btn-start-trip");
@@ -445,20 +454,8 @@ function tickTrip(){
   const distLeft = Math.max(0, trip.distanceTotal * (1 - trip.progress/100));
   const etaLeft = Math.max(0, Math.round(trip.etaTotalMin * (1 - trip.progress/100)));
 
-  // passenger fluctuation - strictly enforce 25 seats + 10 standing = 35 total
-  if(Math.random() > 0.85){
-    if(trip.seats > 0){ trip.passengers++; trip.seats--; }
-    else if(trip.standing < trip.standingCapacity){ trip.passengers++; trip.standing++; }
-  } else if(Math.random() > 0.93 && trip.passengers > 0){
-    if(trip.standing > 0){ trip.passengers--; trip.standing--; }
-    else if(trip.seats < trip.capacity){ trip.passengers--; trip.seats++; }
-  }
-  // Ensure total never exceeds 35
-  if(trip.passengers > trip.totalCapacity){
-    trip.passengers = trip.totalCapacity;
-    if(trip.seats < 0) trip.seats = 0;
-    if(trip.standing > trip.standingCapacity) trip.standing = trip.standingCapacity;
-  }
+  // Load real-time occupancy from conductor scans
+  loadOccupancyState();
 
   renderActiveTrip(distLeft, etaLeft);
   renderDashboard();
@@ -774,6 +771,7 @@ document.getElementById("font-size-select").addEventListener("change", (e)=>{
 
 /* ---------- Init ---------- */
 function init(){
+  loadOccupancyState();
   renderDashboard();
   renderNotifications();
   refreshNavBadge();
@@ -785,6 +783,7 @@ function init(){
   setInterval(addWaitingRequest, 10000);
   setInterval(() => {
     loadWaitingRequests();
+    loadOccupancyState(); // Sync occupancy state every 2s
     renderDashboard(); // Refresh dashboard to update "Next waiting passenger"
     renderWaitingPanels();
   }, 2000); // Sync with passenger app every 2s

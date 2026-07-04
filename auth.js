@@ -38,18 +38,13 @@ function detectPageRole() {
 }
 
 function attachAuthSubmit() {
-  // Only persist role + last page. Navigation/state changes should be handled by each role app.
+  // Persist the current role when the user submits a login form inside a role app.
+  // We no longer store PAGE_KEY here — the index page no longer uses it for redirects.
   document.addEventListener('submit', (event) => {
     const form = event.target.closest('form.auth-form');
     if (!form) return;
     const role = getRole() || detectPageRole();
-    if (role) {
-      setRole(role);
-    }
-    const pageUrl = window.location.pathname.split('/').slice(-2).join('/');
-    if (pageUrl) {
-      localStorage.setItem(PAGE_KEY, pageUrl);
-    }
+    if (role) setRole(role);
   });
 }
 

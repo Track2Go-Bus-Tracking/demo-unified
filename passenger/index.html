@@ -1,4 +1,4 @@
-t2g--00ml>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
@@ -62,7 +62,6 @@ t2g--00ml>
         <label class="field"><span>Mobile number</span><input type="text" aria-label="Mobile number" placeholder="09xx xxx xxxx"></label>
         <label class="field"><span>Email</span><input type="email" aria-label="Email" placeholder="you@email.com"></label>
         <label class="field"><span>Password</span><input type="password" aria-label="Password" placeholder="Create a password"></label>
-
         <button type="submit" class="btn-primary">Register</button>
       </form>
     </section>
@@ -122,59 +121,7 @@ t2g--00ml>
         <button class="btn-ghost-block" data-nav="tracking">Track this bus <i class="fa-solid fa-chevron-right"></i></button>
       </div>
 
-      <div class="live-map-qr-overlay" id="live-map-qr-overlay">
-        <div class="wait-quick-card glass">
-          <div class="wait-quick-head">
-            <p class="wait-quick-title">Waiting for the bus?</p>
-            <span class="wait-badge" id="wait-count">No QR yet</span>
-          </div>
-          <p class="wait-quick-copy">Generate a QR pickup code and show it to the conductor.</p>
-          <label class="field field--static" style="margin-top:12px;">
-            <span>Waiting stop</span>
-            <select id="wait-stop-select" style="width:100%;margin-top:8px;"></select>
-          </label>
-          <button class="btn-primary" id="wait-btn" type="button" style="margin-top:12px;">Generate waiting QR</button>
-          <hr style="border:none;border-top:1px solid rgba(255,255,255,0.10);margin:18px 0;" />
-          <p style="margin:0 0 10px 0;color:rgba(238,242,255,0.88);font-size:13px;">Temporary walk-in pickup</p>
-          <button class="btn-primary" id="walkin-generate-btn" type="button">Generate pickup QR</button>
-        </div>
-
-        <div class="wait-qr-result" id="wait-qr-result" hidden>
-          <div class="wait-qr-row">
-            <p class="wait-qr-label">Waiting pickup code</p>
-            <p class="ticket-code" id="wait-qr-code">—</p>
-          </div>
-          <div class="wait-qr-canvas-wrap">
-            <canvas id="wait-qr-canvas" width="160" height="160"></canvas>
-          </div>
-          <p class="inline-note inline-note--center" style="margin-top:10px;">
-            Show this QR to the conductor when the bus arrives.
-          </p>
-        </div>
-
-        <div class="wait-qr-result" id="walkin-qr-result" hidden>
-          <div class="wait-qr-row">
-            <p class="wait-qr-label">Pickup code</p>
-            <p class="ticket-code" id="walkin-qr-code">—</p>
-          </div>
-          <div class="wait-qr-canvas-wrap">
-            <canvas id="walkin-qr-canvas" width="160" height="160"></canvas>
-          </div>
-          <p class="inline-note inline-note--center" style="margin-top:10px;">
-            Show this QR to the conductor to board.
-          </p>
-        </div>
-
-
-        <div class="wait-status" id="wait-status" hidden>
-          <span class="pulse-dot"></span>
-          <span id="wait-status-text">Request sent to driver</span>
-        </div>
-      </div>
-
-
-
-
+      <!-- Standing availability card -->
       <div class="stand-card glass" id="standing-card">
         <div class="stand-card-top">
           <div>
@@ -188,23 +135,8 @@ t2g--00ml>
         </div>
       </div>
 
-      <div class="location-card glass" id="location-card">
-        <div class="location-card-top">
-          <div>
-            <p class="location-card-title">Location sharing</p>
-            <p class="location-card-copy">Allow your location so the driver can see your pickup area.</p>
-          </div>
-        </div>
-        <div class="location-status">
-          <span id="loc-status">Location not shared</span>
-        </div>
-        <button class="btn-secondary location-share" id="loc-btn">Share location</button>
-
-      </div>
-
       <div class="quick-row">
         <button class="quick-tile" data-nav="terminals"><i class="fa-solid fa-location-dot"></i><span>Nearby<br>terminals</span></button>
-
         <button class="quick-tile" data-nav="tripinfo"><i class="fa-solid fa-circle-info"></i><span>Trip<br>info</span></button>
         <button class="quick-tile" data-nav="history"><i class="fa-solid fa-clock-rotate-left"></i><span>Trip<br>history</span></button>
       </div>
@@ -278,6 +210,21 @@ t2g--00ml>
           <div><i class="fa-solid fa-users"></i><span id="track-onboard">33</span> onboard</div>
           <div><i class="fa-solid fa-gauge-high"></i><span id="track-speed">38</span> km/h</div>
         </div>
+
+        <!-- Waiting passenger section inside tracking -->
+        <div class="track-wait-section">
+          <div class="track-wait-head">
+            <p class="track-wait-title"><i class="fa-solid fa-hand-wave"></i> Waiting for this bus?</p>
+            <span class="wait-badge" id="track-wait-count">No active request</span>
+          </div>
+          <button class="btn-primary" id="track-wait-btn" type="button" style="margin-top:4px;width:100%;">
+            <i class="fa-solid fa-location-dot"></i> I'm waiting here
+          </button>
+          <div class="wait-status" id="track-wait-status" hidden>
+            <span class="pulse-dot"></span>
+            <span id="track-wait-status-text">Request sent to driver</span>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -314,36 +261,35 @@ t2g--00ml>
         <div class="info-chip"><span>Duration</span><strong>~55 min</strong></div>
       </div>
       <div class="section-row"><h4>Trip progress</h4></div>
-          <div class="progress-track"><div class="progress-fill" id="tripinfo-progress" aria-label="Trip progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="38"></div></div>
+      <div class="progress-track"><div class="progress-fill" id="tripinfo-progress" aria-label="Trip progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="38"></div></div>
       <p class="progress-caption">Passed Barangay Alae · Next stop: Sumilao</p>
     </section>
 
-    <!-- ============ BUY TICKET ============ -->
-    <!-- ============ BUY TICKET (removed) ============ -->
-    <section class="screen" data-screen="buyticket" hidden>
-
+    <!-- ============ MY QR CODE (dedicated generate-only screen) ============ -->
+    <section class="screen" data-screen="qronly">
       <div class="topbar">
         <button class="icon-btn" data-nav="home" aria-label="Go back home"><i class="fa-solid fa-arrow-left"></i></button>
-        <h3>Generate QR ticket</h3>
+        <h3>My QR code</h3>
         <span></span>
       </div>
-      <form class="ticket-form" id="ticket-form">
-        <div class="field field--static">
-          <span>Route</span>
-          <strong>Manolo Fortich ⇄ Agora</strong>
+      <div class="ticket-card">
+        <div class="ticket-top">
+          <span class="pill pill-status" id="qronly-status">Ready to scan</span>
+          <span class="ticket-brand">CommutAI</span>
         </div>
-
-        <div class="fare-box">
-          <span>Total fare</span>
-          <strong id="fare-amount">₱65.00</strong>
-        </div>
-        <p class="inline-note">A QR code will be generated for you. Show it to the conductor to verify your boarding.</p>
-        <button type="submit" class="btn-primary">Generate QR code</button>
-      </form>
+        <canvas id="qronly-canvas" width="200" height="200"></canvas>
+        <p class="ticket-code" id="qronly-code">—</p>
+        <div class="ticket-divider"><span></span><i class="fa-solid fa-bus"></i><span></span></div>
+        <p class="inline-note inline-note--center">Show this QR to the conductor when boarding</p>
+      </div>
+      <button class="btn-primary" id="qronly-regenerate-btn" type="button" style="width:100%;margin-top:4px;">
+        <i class="fa-solid fa-rotate"></i> Generate new QR
+      </button>
+      <button class="btn-ghost-block" data-nav="home" style="margin-top:8px;">Done</button>
     </section>
 
-    <!-- ============ QR TICKET ============ -->
-    <section class="screen" data-screen="qrticket">
+    <!-- ============ QR TICKET (legacy screen kept for ticket-form flow) ============ -->
+    <section class="screen" data-screen="qrticket" hidden>
       <div class="topbar">
         <button class="icon-btn" data-nav="home" aria-label="Close QR ticket"><i class="fa-solid fa-xmark"></i></button>
         <h3>Scan to board</h3>
@@ -364,6 +310,13 @@ t2g--00ml>
         </div>
       </div>
       <button class="btn-primary" data-nav="home" id="board-done-btn">Done</button>
+    </section>
+
+    <!-- Hidden ticket-form needed by script (buyticket screen hidden) -->
+    <section class="screen" data-screen="buyticket" hidden>
+      <form class="ticket-form" id="ticket-form">
+        <button type="submit" class="btn-primary">Generate QR code</button>
+      </form>
     </section>
 
     <!-- ============ NOTIFICATIONS ============ -->
@@ -440,10 +393,19 @@ t2g--00ml>
 
     <!-- ============ BOTTOM NAV ============ -->
     <nav class="bottom-nav" id="bottom-nav">
-      <button class="nav-item active" data-nav="home" data-tab="home"><i class="fa-solid fa-house"></i><span>Home</span></button>
-
-      <button class="nav-item" data-nav="notifications" data-tab="notif"><i class="fa-solid fa-bell"></i><span>Alerts</span><span class="nav-badge" id="nav-badge">3</span></button>
-      <button class="nav-item" data-nav="profile" data-tab="profile"><i class="fa-solid fa-user"></i><span>Profile</span></button>
+      <button class="nav-item active" data-nav="home" data-tab="home">
+        <i class="fa-solid fa-house"></i><span>Home</span>
+      </button>
+      <button class="nav-item" data-nav="qronly" data-tab="qronly">
+        <i class="fa-solid fa-qrcode"></i><span>My QR</span>
+      </button>
+      <button class="nav-item" data-nav="notifications" data-tab="notif">
+        <i class="fa-solid fa-bell"></i><span>Alerts</span>
+        <span class="nav-badge" id="nav-badge">3</span>
+      </button>
+      <button class="nav-item" data-nav="profile" data-tab="profile">
+        <i class="fa-solid fa-user"></i><span>Profile</span>
+      </button>
     </nav>
 
     <!-- Toast -->

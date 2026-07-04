@@ -5,8 +5,41 @@
 
 /* ---------- Fake passenger manifest ---------- */
 const firstNames = ["Maria","Jose","Ana","Pedro","Rosa","Carlos","Liza","Mark","Grace","Nathan","Erica","Paolo","Divine","Ronnel","Kristine","Allan","Joy","Ferdinand","Angel","Renz"];
-const lastNames = ["Santos","Reyes","Cruz","Bautista","Garcia","Torres","Flores","Ramos","Aquino","Mendoza","Villanueva","Castro","Gonzales","Del Rosario","Pascual"];
-const fares = [65, 52, 52, 52];
+const lastNames  = ["Santos","Reyes","Cruz","Bautista","Garcia","Torres","Flores","Ramos","Aquino","Mendoza","Villanueva","Castro","Gonzales","Del Rosario","Pascual"];
+
+// Only Manolo Fortich to Agora route — match driver stops exactly
+const destinations = ["Agora"];
+const fares = [65];
+
+/* ---------- Shared occupancy state (synced across roles) ---------- */
+const OCCUPANCY_STATE_KEY = "commutai-occupancy-state";
+
+function loadOccupancyState(){
+  try {
+    const stored = localStorage.getItem(OCCUPANCY_STATE_KEY);
+    if(stored){
+      const state = JSON.parse(stored);
+      dashPassengers = state.passengers || dashPassengers;
+      dashSeats = state.seats || dashSeats;
+      dashStanding = state.standing || dashStanding;
+    }
+  } catch (_) {}
+}
+
+function saveOccupancyState(){
+  try {
+    const state = {
+      passengers: dashPassengers,
+      seats: dashSeats,
+      standing: dashStanding,
+      capacity: DB.capacity,
+      standingCapacity: DB.standingCapacity,
+      totalCapacity: DB.totalCapacity,
+      updatedAt: Date.now()
+    };
+    localStorage.setItem(OCCUPANCY_STATE_KEY, JSON.stringify(state));
+  } catch (_) {}
+}
 
 function getRouteDirection(){
   return localStorage.getItem("commutai-route-direction") || "manilo-to-agora";
@@ -74,6 +107,9 @@ const DB = {
   stops: buildStopsForConductor(),
 };
 
+// Standing counter — tracks how many boarded via "standing" selection
+let dashStanding = 0;
+
 // Pre check-in a handful of passengers so the list/dashboard isn't empty at start
 DB.manifest.slice(0, 9).forEach((p, i) => {
   p.status = "checked";
@@ -129,6 +165,12 @@ function renderDashboard(){
   document.getElementById("dash-seats").textContent = dashSeats;
   document.getElementById("dash-progress").style.width = dashProgress + "%";
   document.getElementById("tripinfo-onboard").textContent = dashPassengers;
+  // Standing stats
+  const standingLeft = Math.max(0, DB.standingCapacity - dashStanding);
+  const el_standing = document.getElementById("dash-standing");
+  const el_standing_left = document.getElementById("dash-standing-left");
+  if(el_standing) el_standing.textContent = dashStanding;
+  if(el_standing_left) el_standing_left.textContent = standingLeft;
 }
 
 function renderMiniCheckins(){
@@ -186,6 +228,101 @@ scanModeButtons.forEach(button => {
   });
 });
 
+/* ---------- Seat/Standing assignment after board scan ---------- */
+let pendingBoardPassenger = null;
+
+function showSeatAssignPanel(){
+  const panel   = document.getElementById("seat-assign-panel");
+  const seatBtn = document.getElementById("seat-opt-seat");
+  const standBtn = document.getElementById("seat-opt-standing");
+  const warning = document.getElementById("seat-assign-warning");
+  if(!panel) return;
+
+  // Load current occupancy from shared state
+  loadOccupancyState();
+
+  const seatsLeft    = Math.max(0, DB.capacity - dashPassengers);
+  const standingLeft = Math.max(0, DB.standingCapacity - dashStanding);
+
+  document.getElementById("seat-opt-seat-count").textContent    = `${seatsLeft} free`;
+  document.getElementById("seat-opt-standing-count").textContent = `${standingLeft} spots`;
+
+  // Disable seat button if no seats left
+  seatBtn.disabled  = (seatsLeft === 0);
+  // Disable standing button if no standing spots left
+  standBtn.disabled = (standingLeft === 0);
+
+  if(seatsLeft === 0 && standingLeft === 0){
+    warning.hidden = false;
+    warning.textContent = "Bus is full — no seats or standing spots available.";
+    seatBtn.disabled  = true;
+    standBtn.disabled = true;
+  } else if(seatsLeft === 0){
+    warning.hidden = false;
+    warning.textContent = "No seats left — only standing spots available.";
+  } else {
+    warning.hidden = true;
+  }
+
+  panel.hidden = false;
+
+  // Wire buttons (replace any previous listeners by cloning)
+  const newSeatBtn  = seatBtn.cloneNode(true);
+  const newStandBtn = standBtn.cloneNode(true);
+  seatBtn.parentNode.replaceChild(newSeatBtn, seatBtn);
+  standBtn.parentNode.replaceChild(newStandBtn, standBtn);
+
+  // Re-read updated counts after clone
+  document.getElementById("seat-opt-seat-count").textContent    = `${seatsLeft} free`;
+  document.getElementById("seat-opt-standing-count").textContent = `${standingLeft} spots`;
+  document.getElementById("seat-opt-seat").disabled  = (seatsLeft === 0);
+  document.getElementById("seat-opt-standing").disabled = (standingLeft === 0);
+
+  document.getElementById("seat-opt-seat").addEventListener("click", () => confirmBoardAssignment("seat"));
+  document.getElementById("seat-opt-standing").addEventListener("click", () => confirmBoardAssignment("standing"));
+}
+
+function confirmBoardAssignment(type){
+  if(!pendingBoardPassenger) return;
+  const panel = document.getElementById("seat-assign-panel");
+
+  if(type === "seat"){
+    if(dashSeats <= 0){
+      showToast("No seats available");
+      return;
+    }
+    pendingBoardPassenger.seatType = "seat";
+    dashSeats = Math.max(0, dashSeats - 1);
+  } else {
+    if(dashStanding >= DB.standingCapacity){
+      showToast("No standing spots available");
+      return;
+    }
+    pendingBoardPassenger.seatType = "standing";
+    pendingBoardPassenger.seat     = "STD"; // mark as standing in manifest
+    dashStanding++;
+    // Standing passengers do not occupy a seat
+  }
+
+  // Re-count total passengers
+  dashPassengers = DB.manifest.filter(p => p.status === "checked").length;
+  
+  // Save occupancy state to localStorage for real-time sync
+  saveOccupancyState();
+  
+  renderDashboard();
+  renderMiniCheckins();
+
+  if(panel) panel.hidden = true;
+  pendingBoardPassenger = null;
+
+  const label = type === "seat" ? "Seat assigned — ready to scan next" : "Standing spot assigned — ready to scan next";
+  showToast(label);
+
+  // Re-enable scan button so conductor can scan next passenger immediately
+  cleanupScan("Scan next passenger");
+}
+
 function cleanupScan(label = "Scan another"){
   if(scanTimer){
     clearTimeout(scanTimer);
@@ -209,6 +346,11 @@ function updateScanCurrentStop(){
 
 function startScan(){
   if(scanning) return;
+  // Hide seat assign panel when starting a new scan
+  const panel = document.getElementById("seat-assign-panel");
+  if(panel) panel.hidden = true;
+  pendingBoardPassenger = null;
+
   scanning = true;
   scanBtn.disabled = true;
   scanBtn.textContent = "Scanning...";
@@ -219,7 +361,7 @@ function startScan(){
   scanTimer = setTimeout(() => {
     try {
       performScan();
-    } finally {
+    } catch(err) {
       cleanupScan("Scan another");
     }
   }, 3000);
@@ -267,8 +409,8 @@ function computeFare(boardingStop, destination){
 
 
 function performScan(){
-  const pendingList = DB.manifest.filter(p => p.status === "pending");
-  const checkedList = DB.manifest.filter(p => p.status === "checked");
+  const pendingList  = DB.manifest.filter(p => p.status === "pending");
+  const checkedList  = DB.manifest.filter(p => p.status === "checked");
   const alightedList = DB.manifest.filter(p => p.status === "alighted");
   const now = new Date();
 
@@ -277,64 +419,94 @@ function performScan(){
     if(simulateDuplicate){
       const passenger = checkedList[Math.floor(Math.random()*checkedList.length)];
       showScanResult(passenger, "duplicate-board");
+      cleanupScan("Scan another");
       return;
     }
 
     if(pendingList.length === 0){
       showToast("All passengers already checked in");
+      cleanupScan("Scan another");
+      return;
+    }
+
+    // Check bus full
+    const totalBoarded = dashPassengers; // seats + standing
+    if(totalBoarded >= DB.totalCapacity){
+      showToast("Bus is full — cannot board more passengers");
+      cleanupScan("Scan another");
       return;
     }
 
     const passenger = pendingList[Math.floor(Math.random()*pendingList.length)];
-    passenger.status = "checked";
+    passenger.status      = "checked";
     passenger.boardingStop = getCurrentStopName();
     passenger.alightedTime = null;
-    passenger.alightFare = null;
-    passenger.checkinTime = now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" });
+    passenger.alightFare   = null;
+    passenger.checkinTime  = now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" });
 
-    dashPassengers = DB.manifest.filter(p => p.status === "checked").length;
-    dashSeats = Math.max(0, DB.capacity - dashPassengers);
-    renderDashboard();
-    renderMiniCheckins();
+    // Don't update dashPassengers/dashSeats yet — wait for seat assignment
+    pendingBoardPassenger = passenger;
+
     showScanResult(passenger, "board-success");
-    showToast("Passenger checked in");
+    // Stop laser but keep scan button disabled until seat/standing is selected
+    if(scannerLaser) scannerLaser.classList.remove("scanning");
+    if(scanBtn){ scanBtn.textContent = "Assign seat first"; }
+    scanning = false;
+
+    // Show seat/standing assignment panel
+    showSeatAssignPanel();
     return;
   }
 
+  // Alight mode
   const simulateDuplicateAlight = alightedList.length > 0 && Math.random() < 0.2;
-  const simulateNeverBoarded = pendingList.length > 0 && Math.random() < 0.15;
+  const simulateNeverBoarded    = pendingList.length > 0 && Math.random() < 0.15;
 
   if(simulateDuplicateAlight){
     const passenger = alightedList[Math.floor(Math.random()*alightedList.length)];
     showScanResult(passenger, "duplicate-alight");
+    cleanupScan("Scan another");
     return;
   }
 
   if(simulateNeverBoarded){
     const passenger = pendingList[Math.floor(Math.random()*pendingList.length)];
     showScanResult(passenger, "never-boarded");
+    cleanupScan("Scan another");
     return;
   }
 
   if(checkedList.length === 0){
     showToast("No boarded passengers available to alight");
+    cleanupScan("Scan another");
     return;
   }
 
   const passenger = checkedList[Math.floor(Math.random()*checkedList.length)];
-  passenger.status = "alighted";
+  passenger.status      = "alighted";
   passenger.alightedTime = now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" });
-  passenger.discount = passenger.discount || selectedDiscount || "regular";
-  const baseFare = computeFare(passenger.boardingStop, passenger.destination);
-  passenger.alightFare = baseFare * getDiscountMultiplier(passenger.discount);
+  passenger.discount    = passenger.discount || selectedDiscount || "regular";
+  const baseFare        = computeFare(passenger.boardingStop, passenger.destination);
+  passenger.alightFare  = baseFare * getDiscountMultiplier(passenger.discount);
   passenger.checkinTime = passenger.checkinTime || now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" });
 
+  // Release the seat or standing spot
+  if(passenger.seatType === "standing"){
+    dashStanding = Math.max(0, dashStanding - 1);
+  } else {
+    dashSeats = Math.min(DB.capacity, dashSeats + 1);
+  }
+
   dashPassengers = DB.manifest.filter(p => p.status === "checked").length;
-  dashSeats = Math.max(0, DB.capacity - dashPassengers);
+  
+  // Save occupancy state to localStorage for real-time sync
+  saveOccupancyState();
+  
   renderDashboard();
   renderMiniCheckins();
   showScanResult(passenger, "alight-success");
   showToast("Passenger alighted — fare due shown");
+  cleanupScan("Scan another");
 }
 
 function setText(id, value){
@@ -501,11 +673,13 @@ function tickDashboard(){
 
 /* ---------- Init ---------- */
 function init(){
+  loadOccupancyState();
   renderDashboard();
   renderMiniCheckins();
   renderTimeline();
   initWalkin();
   setInterval(tickDashboard, 4000);
+  setInterval(loadOccupancyState, 2000); // Sync occupancy every 2s
 }
 init();
 
@@ -653,29 +827,53 @@ function confirmWalkinBoarding(){
 
   const now = new Date();
   const timeStr = now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" });
-  const seat = `${Math.floor(Math.random() * 25) + 1}${["A","B","C","D"][Math.floor(Math.random() * 4)]}`;
+
+  // Determine seat vs standing
+  let seatType = "seat";
+  let seatLabel;
+  if(dashSeats <= 0 && dashStanding < DB.standingCapacity){
+    seatType  = "standing";
+    seatLabel = "STD";
+    dashStanding++;
+  } else if(dashSeats > 0){
+    seatType  = "seat";
+    seatLabel = `${Math.floor(Math.random() * 25) + 1}${["A","B","C","D"][Math.floor(Math.random() * 4)]}`;
+    dashSeats = Math.max(0, dashSeats - 1);
+  } else {
+    showToast("Bus is full — cannot board walk-in passenger");
+    document.getElementById("walkin-qr-modal").classList.remove("show");
+    pendingWalkin = null;
+    return;
+  }
 
   // Add to manifest as checked-in walk-in passenger
   DB.manifest.push({
     id: pendingWalkin.id,
     name: pendingWalkin.name,
     destination: DB.stops[DB.stops.length - 1].name,
-    seat,
+    seat: seatLabel,
     fare: pendingWalkin.fare,
     status: "checked",
     boardingStop: pendingWalkin.stop,
     checkinTime: timeStr,
     discount: pendingWalkin.type,
+    seatType,
     walkin: true,
   });
 
   dashPassengers = DB.manifest.filter(p => p.status === "checked").length;
-  dashSeats = Math.max(0, DB.capacity - dashPassengers);
+  
+  // Save occupancy state to localStorage for real-time sync
+  saveOccupancyState();
+  
   renderDashboard();
   renderMiniCheckins();
 
   document.getElementById("walkin-qr-modal").classList.remove("show");
-  showToast(`${pendingWalkin.name} boarded — walk-in confirmed`);
+  const label = seatType === "standing"
+    ? `${pendingWalkin.name} boarded as standing passenger`
+    : `${pendingWalkin.name} boarded — seat ${seatLabel}`;
+  showToast(label);
 
   // Reset form
   document.getElementById("walkin-name").value = "";

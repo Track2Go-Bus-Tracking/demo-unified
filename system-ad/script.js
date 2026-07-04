@@ -25,15 +25,13 @@ const DB = {
     { id:"VHC-403", vehicleNo:"Bus 014", plate:"KRT-2291", driver:"Ricardo Ramos", capacity:25, standingCapacity:10, status:"Active" },
   ],
   routes: [
-    // Enforced single route (Manolo Fortich ⇄ Cagayan de Oro)
-    { id:"RTE-501", origin:"Manolo Fortich", destination:"Cagayan de Oro", stops:"Alae, Sumilao, Libona", distance:"25", duration:"55 min" },
+    // Enforced single route (Manolo Fortich ⇄ Agora)
+    { id:"RTE-501", origin:"Manolo Fortich", destination:"Agora", stops:"Dicklum, San Miguel, Lunocan, Alae, Mambatangan, Puerto, Tablon, Cugman, Gusa, Lapasan", distance:"28.4", duration:"55 min" },
   ],
 
   terminals: [
     { id:"TRM-601", name:"Manolo Fortich Central Terminal", location:"Poblacion, Manolo Fortich", capacity:450, status:"Operational" },
     { id:"TRM-602", name:"Agora Terminal", location:"Cagayan de Oro City", capacity:900, status:"Operational" },
-    { id:"TRM-603", name:"Dalirig Terminal", location:"Dalirig, Manolo Fortich", capacity:120, status:"Operational" },
-    { id:"TRM-604", name:"Alae Junction", location:"Alae, Manolo Fortich", capacity:80, status:"Maintenance" },
   ],
 };
 
@@ -191,7 +189,7 @@ function tickClock(){
 }
 
 /* ---------- KPI + dashboard render ---------- */
-let kpi = { users:18204, passengers:16940, drivers:86, vehicles:64, trips:512, revenue:612480 };
+let kpi = { users:18204, passengers:16940, drivers:1, vehicles:1, trips:512, revenue:612480 };
 function renderKPIs(){
   document.getElementById("kpi-users").textContent = kpi.users.toLocaleString();
   document.getElementById("kpi-passengers").textContent = kpi.passengers.toLocaleString();
@@ -201,10 +199,12 @@ function renderKPIs(){
   document.getElementById("kpi-revenue").textContent = "₱" + kpi.revenue.toLocaleString();
 }
 function tickKPIs(){
-  kpi.users += Math.floor(Math.random()*3);
-  kpi.passengers += Math.floor(Math.random()*8);
-  kpi.revenue += Math.floor(Math.random()*8)*60;
-  if(Math.random() > 0.8) kpi.trips += 1;
+  // Increment passengers slightly (cumulative system-wide registrations)
+  kpi.users += Math.floor(Math.random()*2);
+  kpi.passengers += Math.floor(Math.random()*2);
+  kpi.revenue += Math.floor(Math.random()*2)*65; // Base fare ₱65
+  // Trips for single bus: realistic increment
+  if(Math.random() > 0.95 && kpi.trips < 600) kpi.trips += 1;
   renderKPIs();
 }
 
@@ -430,9 +430,9 @@ document.getElementById("delete-confirm").addEventListener("click", ()=>{
 
 /* ---------- Reports ---------- */
 const reportData = {
-  daily:   { title:"Daily Report — July 1, 2026", trips:512, passengers:16940, vehicles:64, revenue:"₱612,480" },
-  weekly:  { title:"Weekly Report — Jun 25–Jul 1, 2026", trips:3540, passengers:116200, vehicles:64, revenue:"₱4,236,900" },
-  monthly: { title:"Monthly Report — June 2026", trips:15080, passengers:497600, vehicles:64, revenue:"₱18,102,300" },
+  daily:   { title:"Daily Report — July 1, 2026", trips:8, passengers:248, vehicles:1, revenue:"₱16,120" },
+  weekly:  { title:"Weekly Report — Jun 25–Jul 1, 2026", trips:54, passengers:1710, vehicles:1, revenue:"₱111,150" },
+  monthly: { title:"Monthly Report — June 2026", trips:228, passengers:7332, vehicles:1, revenue:"₱476,580" },
 };
 function renderReport(kind){
   const r = reportData[kind];
@@ -456,38 +456,51 @@ document.getElementById("btn-print").addEventListener("click", ()=> showToast("S
 /* ---------- Charts ---------- */
 let chartPassengers, chartTrips, chartVehicles, chartOccupancy;
 function initCharts(){
-  Chart.defaults.font.family = "Manrope, sans-serif";
-  Chart.defaults.color = "#6B7A75";
-  const green = "#2E7D32", yellow = "#F9A825", orange = "#FB8C00", danger="#D32F2F", muted="#E4EEE4";
+  // Safety check: ensure Chart.js library is loaded
+  if(typeof Chart === 'undefined'){
+    console.error('Chart.js library not loaded. Charts will not display.');
+    return;
+  }
 
-  chartPassengers = new Chart(document.getElementById("chart-passengers"), {
-    type: "line",
-    data: { labels: ["Wed","Thu","Fri","Sat","Sun","Mon","Tue"],
-      datasets: [{ data:[14200,15100,16800,18400,17600,15900,16940], borderColor: green, backgroundColor:"rgba(46,125,50,0.12)", fill:true, tension:0.4, pointRadius:3 }] },
-    options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{grid:{color:"rgba(0,0,0,0.05)"}}, x:{grid:{display:false}} } }
-  });
+  try {
+    Chart.defaults.font.family = "Manrope, sans-serif";
+    Chart.defaults.color = "#6B7A75";
+    const green = "#2E7D32", yellow = "#F9A825", orange = "#FB8C00", danger="#D32F2F", muted="#E4EEE4";
 
-  chartTrips = new Chart(document.getElementById("chart-trips"), {
-    type: "bar",
-    data: { labels: ["Wed","Thu","Fri","Sat","Sun","Mon","Tue"],
-      datasets: [{ data:[440,470,505,560,530,486,512], backgroundColor: yellow, borderRadius:6 }] },
-    options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{grid:{color:"rgba(0,0,0,0.05)"}}, x:{grid:{display:false}} } }
-  });
+    chartPassengers = new Chart(document.getElementById("chart-passengers"), {
+      type: "line",
+      data: { labels: ["Wed","Thu","Fri","Sat","Sun","Mon","Tue"],
+        datasets: [{ data:[28,31,33,35,32,30,33], borderColor: green, backgroundColor:"rgba(46,125,50,0.12)", fill:true, tension:0.4, pointRadius:3 }] },
+      options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{grid:{color:"rgba(0,0,0,0.05)"}}, x:{grid:{display:false}} } }
+    });
 
-  chartVehicles = new Chart(document.getElementById("chart-vehicles"), {
-    type: "doughnut",
-    data: { labels:["Active","Maintenance","Idle"], datasets:[{ data:[52,6,6], backgroundColor:[green, danger, muted], borderWidth:0 }] },
-    options: { responsive:true, plugins:{legend:{position:"bottom"}}, cutout:"65%" }
-  });
+    chartTrips = new Chart(document.getElementById("chart-trips"), {
+      type: "bar",
+      data: { labels: ["Wed","Thu","Fri","Sat","Sun","Mon","Tue"],
+        datasets: [{ data:[440,470,505,560,530,486,512], backgroundColor: yellow, borderRadius:6 }] },
+      options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{grid:{color:"rgba(0,0,0,0.05)"}}, x:{grid:{display:false}} } }
+    });
 
-  chartOccupancy = new Chart(document.getElementById("chart-occupancy"), {
-    type: "bar",
-    data: { labels:["6AM","9AM","12PM","3PM","6PM","9PM"],
-      datasets:[{ data:[38,64,71,80,88,52], backgroundColor: orange, borderRadius:6 }] },
-    options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{grid:{color:"rgba(0,0,0,0.05)"}, max:100}, x:{grid:{display:false}} } }
-  });
+    chartVehicles = new Chart(document.getElementById("chart-vehicles"), {
+      type: "doughnut",
+      data: { labels:["Active","Maintenance","Idle"], datasets:[{ data:[1,0,0], backgroundColor:[green, danger, muted], borderWidth:0 }] },
+      options: { responsive:true, plugins:{legend:{position:"bottom"}}, cutout:"65%" }
+    });
+
+    chartOccupancy = new Chart(document.getElementById("chart-occupancy"), {
+      type: "bar",
+      data: { labels:["6AM","9AM","12PM","3PM","6PM","9PM"],
+        datasets:[{ data:[65,82,91,94,95,74], backgroundColor: orange, borderRadius:6 }] },
+      options: { responsive:true, plugins:{legend:{display:false}}, scales:{ y:{grid:{color:"rgba(0,0,0,0.05)"}, max:100}, x:{grid:{display:false}} } }
+    });
+    
+    console.log('System admin charts initialized successfully');
+  } catch(err) {
+    console.error('Error initializing charts:', err);
+  }
 }
 function tickCharts(){
+  if(!chartPassengers || !chartTrips) return; // Safety check
   chartPassengers.data.datasets[0].data[6] = kpi.passengers;
   chartPassengers.update();
   chartTrips.data.datasets[0].data[6] = kpi.trips;
