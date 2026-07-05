@@ -4,13 +4,29 @@ const PAGE_KEY = 'commutaiLastPage';
 // Root (where role-select index.html lives). We anchor to the current origin,
 // then append the repo-relative path from the current page.
 // This avoids incorrect string concatenation when a role app loads auth.js via ../auth.js.
+// Works for both GitHub Pages (with repo name) and local/regular deployments.
 function getRepoRootIndexUrl() {
-  // origin + any relative path segments that lead to the repo root index.html
-  // Example:
-  // - conductor/index.html -> origin + /index.html
-  // - driver/index.html    -> origin + /index.html
-  const origin = window.location.origin;
-  return origin + '/index.html';
+  // Get the pathname and determine the base path
+  const pathname = window.location.pathname;
+  
+  // For local file:// protocol or localhost, use simple /index.html
+  if (window.location.protocol === 'file:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
+    return window.location.origin + '/index.html';
+  }
+  
+  // For GitHub Pages with repository name
+  // pathname might be: /unified-system/conductor/index.html or /unified-system/driver/index.html
+  const parts = pathname.split('/').filter(Boolean);
+  
+  // If there are at least 2 parts and the last part is an index file
+  if (parts.length >= 2) {
+    // Remove the last part (either a role name or 'index.html')
+    const basePath = '/' + parts.slice(0, -1).join('/');
+    return window.location.origin + basePath + '/index.html';
+  }
+  
+  // Fallback to root index.html
+  return window.location.origin + '/index.html';
 }
 
 

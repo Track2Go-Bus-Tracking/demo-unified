@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CommutAI - Redirecting...</title>
+  <script>
+    // GitHub Pages SPA redirect hack
+    // When a user accesses a non-existent route, GitHub Pages serves 404.html
+    // This script redirects them back to index.html, which is a single-page app
+    
+    (function() {
+      const path = window.location.pathname;
+      
+      // Extract the segment after the domain (e.g., /unified-system or just /)
+      const segments = path.split('/').filter(Boolean);
+      
+      // Build the root URL based on whether we're in a repo subfolder
+      let rootUrl = '/index.html';
+      
+      // If pathname includes segments, construct proper redirect
+      if (segments.length > 0) {
+        // Check if this might be a GitHub Pages repo URL
+        // GitHub Pages repo URLs look like: /repo-name/page/file
+        const isInSubfolder = path.includes('/') && segments.length >= 1;
+        
+        if (isInSubfolder && !path.endsWith('/index.html')) {
+          // We're in a subfolder, build URL to go back to repo root index
+          rootUrl = '/' + segments[0] + '/index.html';
+        }
+      }
+      
+      // Redirect to index.html (the SPA root)
+      window.location.replace(rootUrl);
+    })();
+  </script>
+</head>
+<body>
+  <p>Redirecting to CommutAI...</p>
+</body>
+</html>
