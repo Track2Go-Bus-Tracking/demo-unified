@@ -1,8 +1,18 @@
 const AUTH_KEY = 'commutaiCurrentRole';
 const PAGE_KEY = 'commutaiLastPage';
 
-const AUTH_SCRIPT_URL = document.currentScript ? document.currentScript.src : null;
-const AUTH_ROOT_URL = AUTH_SCRIPT_URL ? AUTH_SCRIPT_URL.replace(/auth\.js$/, '') : window.location.href.replace(/[^/]+$/, '');
+// Root (where role-select index.html lives). We anchor to the current origin,
+// then append the repo-relative path from the current page.
+// This avoids incorrect string concatenation when a role app loads auth.js via ../auth.js.
+function getRepoRootIndexUrl() {
+  // origin + any relative path segments that lead to the repo root index.html
+  // Example:
+  // - conductor/index.html -> origin + /index.html
+  // - driver/index.html    -> origin + /index.html
+  const origin = window.location.origin;
+  return origin + '/index.html';
+}
+
 
 function setRole(role) {
   if (!role) return;
@@ -23,11 +33,9 @@ function getLastPage() {
 }
 
 function getRootUrl() {
-  if (AUTH_SCRIPT_URL && AUTH_ROOT_URL) {
-    return AUTH_ROOT_URL + 'index.html';
-  }
-  return window.location.href.replace(/[^/]+$/, 'index.html');
+  return getRepoRootIndexUrl();
 }
+
 
 function detectPageRole() {
   const parts = window.location.pathname.split('/').filter(Boolean);

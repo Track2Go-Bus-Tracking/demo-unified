@@ -13,19 +13,6 @@ const DB = {
     { time: "2:10 PM", route: "Manolo Fortich ⇄ Agora", vehicle: "Bus 014", status: "ontime" },
   ],
 
-  notifications: [
-    { type:"info", icon:"fa-bus", title:"Bus 014 arrived", text:"Bus 014 has arrived and is now boarding passengers.", time:"2 min ago" },
-    { type:"info", icon:"fa-circle-check", title:"Trip completed", text:"Bus 014's route to Cagayan de Oro was completed.", time:"41 min ago" },
-  ],
-
-  zones: [
-    { name: "Boarding Zone A", pct: 74 },
-    { name: "Boarding Zone B", pct: 88 },
-    { name: "Ticketing Area", pct: 45 },
-    { name: "Waiting Lounge", pct: 60 },
-    { name: "Drop-off Bay", pct: 22 },
-  ],
-
   activity: [
     { type:"", text:"Bus 014 checked in 3 new passengers", time:"Just now" },
     { type:"warn", text:"Zone B occupancy crossed 85%", time:"4 min ago" },
@@ -35,7 +22,6 @@ const DB = {
 };
 
 let kpi = { vehicles: 1, passengers: 248, occupancy: 94, trips: 8, revenue: 16120 };
-let monitor = { count: 184, occupancy: 61, wait: 6 };
 
 /* ---------- Navigation ---------- */
 function goToView(name){
@@ -204,41 +190,6 @@ function rotateBillboardWeather(){
   el.innerHTML = `<i class="fa-solid ${w.icon}"></i> ${w.text}`;
 }
 
-/* ---------- Passenger monitoring ---------- */
-function renderMonitoring(){
-  document.getElementById("mon-count").textContent = monitor.count;
-  document.getElementById("mon-occupancy").textContent = monitor.occupancy + "%";
-  document.getElementById("mon-occupancy-bar").style.width = monitor.occupancy + "%";
-  document.getElementById("mon-wait").textContent = monitor.wait + " min";
-
-  const crowdEl = document.getElementById("mon-crowd");
-  let level = "Low", cls = "low";
-  if(monitor.occupancy >= 80){ level = "High"; cls = "high"; }
-  else if(monitor.occupancy >= 55){ level = "Moderate"; cls = ""; }
-  crowdEl.textContent = level;
-  crowdEl.className = "monitor-tag " + cls;
-}
-
-function renderZones(){
-  const wrap = document.getElementById("zone-list");
-  wrap.innerHTML = DB.zones.map(z => `
-    <div class="zone-row">
-      <span class="zone-name">${z.name}</span>
-      <div class="zone-bar"><div class="zone-bar-fill" style="width:${z.pct}%"></div></div>
-      <span class="zone-pct">${z.pct}%</span>
-    </div>
-  `).join("");
-}
-
-function tickMonitoring(){
-  monitor.count = Math.max(60, Math.min(400, monitor.count + Math.floor(Math.random()*20 - 9)));
-  monitor.occupancy = Math.max(20, Math.min(97, monitor.occupancy + Math.floor(Math.random()*7 - 3)));
-  monitor.wait = Math.max(2, Math.min(18, monitor.wait + (Math.random() > 0.5 ? 1 : -1)));
-  DB.zones.forEach(z => z.pct = Math.max(10, Math.min(98, z.pct + Math.floor(Math.random()*11 - 5))));
-  renderMonitoring();
-  renderZones();
-}
-
 /* ---------- Schedules ---------- */
 function renderSchedules(){
   const wrap = document.getElementById("schedule-list");
@@ -383,8 +334,6 @@ function init(){
   renderActivity();
   renderVehicles();
   renderBillboard();
-  renderMonitoring();
-  renderZones();
   renderSchedules();
   renderReport("daily");
   renderNotifications();
@@ -397,7 +346,6 @@ function init(){
   setInterval(renderBillboard, 4000);
   setInterval(rotateAnnouncement, 8000);
   setInterval(rotateBillboardWeather, 12000);
-  setInterval(tickMonitoring, 3500);
   setInterval(tickCharts, 6000);
 }
 init();

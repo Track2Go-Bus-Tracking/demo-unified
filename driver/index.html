@@ -100,28 +100,6 @@
           <p id="waiting-passenger-stop">No active request</p>
         </div>
       </div>
-      <div class="waiting-card glass" id="waiting-panel-dashboard">
-        <div class="waiting-card-head">
-          <div>
-            <span class="section-label">Passengers waiting</span>
-            <h4>Incoming requests</h4>
-          </div>
-          <span class="waiting-badge" id="waiting-count-dashboard">0 waiting</span>
-        </div>
-        <div class="waiting-list" id="waiting-list-dashboard"></div>
-      </div>
-
-      <div class="waiting-card glass" id="dashboard-route-stops-panel">
-        <div class="waiting-card-head">
-          <div>
-            <span class="section-label">Route Stops</span>
-            <h4>Passengers waiting per stop</h4>
-          </div>
-        </div>
-        <div class="stop-list" id="dashboard-route-stops-list"></div>
-      </div>
-
-
       <div class="action-grid">
         <button class="action-tile action-tile--primary" id="btn-start-trip" data-nav="starttrip">
           <i class="fa-solid fa-play"></i><span>Start Trip</span>
@@ -212,16 +190,6 @@
           <div class="waiting-list" id="waiting-list-active"></div>
         </div>
 
-        <div class="waiting-card glass" id="active-route-stops-panel">
-          <div class="waiting-card-head">
-            <div>
-              <span class="section-label">Route Stops</span>
-              <h4>Passengers waiting per stop</h4>
-            </div>
-          </div>
-          <div class="stop-list" id="active-route-stops-list"></div>
-        </div>
-
         <button class="btn-block-danger" id="btn-end-trip-2"><i class="fa-solid fa-flag-checkered"></i> End trip</button>
       </div>
     </section>
@@ -288,7 +256,6 @@
         <button class="emergency-tile" data-emergency="Vehicle Breakdown"><i class="fa-solid fa-car-burst"></i><span>Vehicle Breakdown</span></button>
         <button class="emergency-tile" data-emergency="Accident"><i class="fa-solid fa-truck-medical"></i><span>Accident</span></button>
         <button class="emergency-tile" data-emergency="Medical Emergency"><i class="fa-solid fa-kit-medical"></i><span>Medical Emergency</span></button>
-        <button class="emergency-tile" data-emergency="Heavy Traffic"><i class="fa-solid fa-road-circle-exclamation"></i><span>Heavy Traffic</span></button>
         <button class="emergency-tile" data-emergency="Road Closure"><i class="fa-solid fa-road-barrier"></i><span>Road Closure</span></button>
         <button class="emergency-tile" data-emergency="Security Concern"><i class="fa-solid fa-user-shield"></i><span>Security Concern</span></button>
       </div>

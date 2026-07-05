@@ -205,6 +205,7 @@
           <span class="track-eta-num" id="track-eta">04:12</span>
           <span class="track-eta-label">Estimated arrival at your stop</span>
         </div>
+        <div class="track-bus-location" id="track-bus-location">Bus location: Awaiting live update</div>
         <div class="track-stats-row">
           <div><i class="fa-solid fa-chair"></i><span id="track-seats">12</span> seats free</div>
           <div><i class="fa-solid fa-users"></i><span id="track-onboard">33</span> onboard</div>
@@ -265,6 +266,64 @@
       <p class="progress-caption">Passed Barangay Alae · Next stop: Sumilao</p>
     </section>
 
+    <!-- ============ GENERATE QR FORM ============ -->
+    <section class="screen" data-screen="generateqr">
+      <div class="topbar">
+        <button class="icon-btn" data-nav="home" aria-label="Go back home"><i class="fa-solid fa-arrow-left"></i></button>
+        <h3>Generate QR ticket</h3>
+        <span></span>
+      </div>
+      
+      <form class="ticket-form" id="qr-generation-form">
+        <div class="form-section">
+          <p class="form-label-main">Travel type</p>
+          <div class="radio-group" id="travel-type-group">
+            <label class="radio-item">
+              <input type="radio" name="travelType" value="individual" checked>
+              <div class="radio-content">
+                <i class="fa-solid fa-person"></i>
+                <div>
+                  <span class="radio-title">Individual</span>
+                  <span class="radio-desc">Just me</span>
+                </div>
+              </div>
+            </label>
+            <label class="radio-item">
+              <input type="radio" name="travelType" value="group">
+              <div class="radio-content">
+                <i class="fa-solid fa-people-group"></i>
+                <div>
+                  <span class="radio-title">Group</span>
+                  <span class="radio-desc">With companions</span>
+                </div>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        <!-- Individual form -->
+        <div id="individual-form-section" class="form-section">
+          <p class="form-hint" style="margin-top: 8px;">Your discount will be automatically applied after admin verification.</p>
+        </div>
+
+        <!-- Group form -->
+        <div id="group-form-section" class="form-section" hidden>
+          <p class="form-label-main">Group details</p>
+          <label class="field">
+            <span>Number of people</span>
+            <input type="number" name="groupSize" value="2" min="2" max="10" placeholder="2" aria-label="Number of people">
+          </label>
+          <p class="form-label-main" style="margin-top: 16px; margin-bottom: 8px;">Group members</p>
+          <div id="group-members-list"></div>
+          <p class="form-hint">Discounts will be automatically applied after admin verification.</p>
+        </div>
+
+        <button type="submit" class="btn-primary" style="width: 100%; margin-top: 24px;">
+          <i class="fa-solid fa-qrcode"></i> Generate QR code
+        </button>
+      </form>
+    </section>
+
     <!-- ============ MY QR CODE (dedicated generate-only screen) ============ -->
     <section class="screen" data-screen="qronly">
       <div class="topbar">
@@ -280,12 +339,37 @@
         <canvas id="qronly-canvas" width="200" height="200"></canvas>
         <p class="ticket-code" id="qronly-code">—</p>
         <div class="ticket-divider"><span></span><i class="fa-solid fa-bus"></i><span></span></div>
-        <p class="inline-note inline-note--center">Show this QR to the conductor when boarding</p>
+        <div class="ticket-rows" id="qronly-main-details">
+          <div class="ticket-row"><span>Status</span><strong id="qronly-status-text">Ready to scan</strong></div>
+          <div class="ticket-row"><span>Boarding</span><strong id="qronly-boarding">—</strong></div>
+          <div class="ticket-row"><span>Destination</span><strong id="qronly-destination">—</strong></div>
+          <div class="ticket-row"><span>Discount</span><strong id="qronly-discount-text">None</strong></div>
+          <div class="ticket-row" id="qronly-party-size-row" hidden><span>Party size</span><strong id="qronly-party-size">1</strong></div>
+          <div class="ticket-row" id="qronly-total-fare-row" hidden><span>Total fare</span><strong id="qronly-total-fare">₱0.00</strong></div>
+        </div>
+        <div class="ticket-rows" id="qronly-group-details" hidden style="margin-top: 16px; border-top: 1px solid var(--border-light); padding-top: 16px;">
+          <p style="font-weight: 600; font-size: 14px; margin-bottom: 12px; color: var(--text-main); display: flex; align-items: center; gap: 8px;">
+            <i class="fa-solid fa-users" style="color: var(--primary-green);"></i>
+            Group Members
+          </p>
+          <div id="qronly-group-list"></div>
+        </div>
       </div>
-      <button class="btn-primary" id="qronly-regenerate-btn" type="button" style="width:100%;margin-top:4px;">
-        <i class="fa-solid fa-rotate"></i> Generate new QR
+      <button class="btn-primary" id="qronly-regenerate-btn" type="button" style="width:100%;margin-top:4px;" data-nav="generateqr">
+        <i class="fa-solid fa-plus"></i> Generate another QR
       </button>
       <button class="btn-ghost-block" data-nav="home" style="margin-top:8px;">Done</button>
+    </section>
+
+    <!-- ============ TICKET HISTORY ============ -->
+    <section class="screen" data-screen="tickethistory">
+      <div class="topbar">
+        <button class="icon-btn" data-nav="home" aria-label="Go back home"><i class="fa-solid fa-arrow-left"></i></button>
+        <h3>Ticket history</h3>
+        <span></span>
+      </div>
+      <div class="section-row"><h4>Recent tickets</h4></div>
+      <div class="ticket-history-list" id="tickethistory-list"></div>
     </section>
 
     <!-- ============ QR TICKET (legacy screen kept for ticket-form flow) ============ -->
@@ -349,12 +433,35 @@
       </div>
       <div class="profile-stats">
         <div><strong>128</strong><span>Trips</span></div>
-        <div><strong>₱8,320</strong><span>Spent</span></div>
-        <div><strong>4.9</strong><span>Rating</span></div>
+      </div>
+      <div class="profile-verification glass">
+        <div class="profile-verification-head">
+          <div>
+            <p class="profile-verification-title">ID verification</p>
+            <p class="profile-verification-copy">Upload a student, senior citizen, or PWD ID for discount approval.</p>
+          </div>
+          <span class="verification-status-badge" id="verification-status-badge">Not submitted</span>
+        </div>
+        <form class="id-upload-form" id="id-upload-form">
+          <label class="field">
+            <span>ID type</span>
+            <select name="idType" aria-label="ID type">
+              <option value="student">Student</option>
+              <option value="senior">Senior Citizen</option>
+              <option value="pwd">PWD</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Upload ID image</span>
+            <input type="file" name="idImage" accept="image/*" aria-label="Upload ID image">
+          </label>
+          <button type="submit" class="btn-primary">Submit for approval</button>
+          <p class="id-upload-status" id="id-upload-status">No verification request submitted.</p>
+        </form>
       </div>
       <div class="profile-menu">
         <button class="menu-item"><i class="fa-solid fa-user"></i><span>Edit profile</span><i class="fa-solid fa-chevron-right"></i></button>
-        <button class="menu-item"><i class="fa-solid fa-credit-card"></i><span>Payment methods</span><i class="fa-solid fa-chevron-right"></i></button>
+        <button class="menu-item" data-nav="tickethistory"><i class="fa-solid fa-ticket"></i><span>Ticket history</span><i class="fa-solid fa-chevron-right"></i></button>
         <button class="menu-item" data-nav="history"><i class="fa-solid fa-clock-rotate-left"></i><span>Trip history</span><i class="fa-solid fa-chevron-right"></i></button>
         <button class="menu-item" data-nav="settings"><i class="fa-solid fa-gear"></i><span>Settings</span><i class="fa-solid fa-chevron-right"></i></button>
         <button class="menu-item menu-item--danger" data-logout="true" data-toast="Logged out"><i class="fa-solid fa-right-from-bracket"></i><span>Log out</span><i class="fa-solid fa-chevron-right"></i></button>
@@ -396,7 +503,7 @@
       <button class="nav-item active" data-nav="home" data-tab="home">
         <i class="fa-solid fa-house"></i><span>Home</span>
       </button>
-      <button class="nav-item" data-nav="qronly" data-tab="qronly">
+      <button class="nav-item" data-nav="generateqr" data-tab="qronly">
         <i class="fa-solid fa-qrcode"></i><span>My QR</span>
       </button>
       <button class="nav-item" data-nav="notifications" data-tab="notif">

@@ -88,10 +88,6 @@
           <i class="fa-solid fa-list-check"></i>
           <span>Passenger List</span>
         </button>
-        <button class="action-tile action-tile--walkin" data-nav="walkin">
-          <i class="fa-solid fa-person-walking-arrow-right"></i>
-          <span>Walk-in</span>
-        </button>
         <button class="action-tile" data-nav="tripinfo">
           <i class="fa-solid fa-route"></i>
           <span>Trip Info</span>
@@ -114,7 +110,18 @@
         <span></span>
       </div>
 
+
+
+
+
+
+
+
+      <!-- Boarding type is handled via modal (see #boarding-type-modal). -->
+
       <div class="scanner-frame">
+
+
         <div class="scanner-corner scanner-corner--tl"></div>
         <div class="scanner-corner scanner-corner--tr"></div>
         <div class="scanner-corner scanner-corner--bl"></div>
@@ -122,18 +129,18 @@
         <div class="scanner-laser" id="scanner-laser"></div>
         <i class="fa-solid fa-qrcode scanner-placeholder"></i>
       </div>
+      
+
       <p class="scanner-hint" id="scanner-hint">Position the passenger's QR ticket inside the frame</p>
       <p class="scan-current-stop" id="scan-current-stop">Current stop: Sumilao</p>
-      <div class="scan-mode-toggle">
+
+    <div class="scan-mode-toggle">
         <button class="mode-btn active" data-scan-mode="board" id="scan-mode-board">Board</button>
         <button class="mode-btn" data-scan-mode="alight" id="scan-mode-alight">Alight</button>
       </div>
+
       <button class="btn-primary" id="scan-btn">Scan</button>
-      <div class="discount-toggle" id="discount-toggle">
-        <button class="discount-btn active" data-discount="regular">Regular</button>
-        <button class="discount-btn" data-discount="student">Student</button>
-        <button class="discount-btn" data-discount="pwd">PWD</button>
-      </div>
+
 
       <div class="scan-result" id="scan-result" hidden>
         <div class="scan-result-head" id="scan-result-head">
@@ -147,9 +154,27 @@
           <div class="ticket-row"><span>Boarding stop</span><strong id="scan-boarding">—</strong></div>
           <div class="ticket-row fare-due-row" id="fare-due-row" hidden><span>Fare due</span><strong id="fare-due">₱0.00</strong></div>
           <div class="ticket-row"><span>Discount</span><strong id="scan-discount">Regular</strong></div>
+          <div class="ticket-row"><span>Seat</span><strong id="scan-seat">—</strong></div>
           <div class="ticket-row"><span>Status</span><strong id="scan-status">—</strong></div>
           <div class="ticket-row"><span>Check‑in time</span><strong id="scan-time">—</strong></div>
         </div>
+      </div>
+
+      <div class="group-form-panel" id="group-form-panel" hidden>
+        <div class="seat-assign-head">
+          <i class="fa-solid fa-people-group"></i>
+          <span>Group details</span>
+        </div>
+        <p class="seat-assign-copy">Enter the companion or child details first, then the QR scan will continue.</p>
+        <label class="field">
+          <span>How many passengers in this group?</span>
+          <input type="number" id="group-count" min="2" max="10" value="2">
+        </label>
+        <label class="field">
+          <span>Names / companions</span>
+          <textarea id="group-names" rows="3" placeholder="Enter one name per line"></textarea>
+        </label>
+        <button class="btn-primary" id="group-form-submit">Verify group and scan</button>
       </div>
 
       <!-- ====== SEAT / STANDING SELECTOR (shown after a successful board scan) ====== -->
@@ -175,69 +200,28 @@
       </div>
     </section>
 
-    <!-- ============ WALK-IN PICKUP ============ -->
-    <section class="screen" data-screen="walkin">
-      <div class="topbar">
-        <button class="icon-btn" data-nav="dashboard"><i class="fa-solid fa-arrow-left"></i></button>
-        <h3>Walk-in passenger</h3>
-        <span></span>
-      </div>
-
-      <div class="walkin-hero">
-        <div class="walkin-hero-icon"><i class="fa-solid fa-person-walking-arrow-right"></i></div>
-        <p class="walkin-hero-text">Generate a temporary QR ticket for passengers who did not register in the app.</p>
-      </div>
-
-      <form class="walkin-form" id="walkin-form">
-        <label class="field">
-          <span>Passenger name <span class="field-required">*</span></span>
-          <input type="text" id="walkin-name" placeholder="e.g. Maria Santos" autocomplete="off" required>
-        </label>
-
-        <label class="field">
-          <span>Boarding stop <span class="field-required">*</span></span>
-          <select id="walkin-stop" required></select>
-        </label>
-
-        <div class="field">
-          <span>Passenger type</span>
-          <div class="walkin-type-row" id="walkin-type-row">
-            <button type="button" class="walkin-type-btn active" data-ptype="Regular">Regular</button>
-            <button type="button" class="walkin-type-btn" data-ptype="Student">Student</button>
-            <button type="button" class="walkin-type-btn" data-ptype="Senior Citizen">Senior</button>
-            <button type="button" class="walkin-type-btn" data-ptype="PWD">PWD</button>
-          </div>
+    <!-- Boarding type modal -->
+    <div class="modal-overlay" id="boarding-type-modal">
+      <div class="modal-card modal-card--boarding-type">
+        <div class="modal-alert-icon" style="background: rgba(46,125,50,0.12); color: var(--primary-green);">
+          <i class="fa-solid fa-users"></i>
         </div>
-
-        <div class="walkin-fare-preview" id="walkin-fare-preview">
-          <span class="walkin-fare-label">Estimated fare</span>
-          <span class="walkin-fare-value" id="walkin-fare-value">₱65.00</span>
+        <h3>Boarding type</h3>
+        <p class="modal-copy">Choose how passengers will board, then the QR scan will continue.</p>
+        <div class="boarding-type-actions">
+          <button class="boarding-type-btn active" id="boarding-type-individual" data-boarding-mode="individual">
+            <i class="fa-solid fa-user"></i>
+            <span>Individual</span>
+          </button>
+          <button class="boarding-type-btn" id="boarding-type-group" data-boarding-mode="group">
+            <i class="fa-solid fa-people-group"></i>
+            <span>Group</span>
+          </button>
         </div>
-
-        <button type="submit" class="btn-primary" id="walkin-submit-btn">
-          <i class="fa-solid fa-qrcode"></i> Generate Temporary QR
+        <button class="btn-primary" id="boarding-type-confirm">
+          <i class="fa-solid fa-qrcode"></i> Continue to scan
         </button>
-      </form>
-    </section>
-
-    <!-- Walk-in QR Modal -->
-    <div class="modal-overlay" id="walkin-qr-modal">
-      <div class="modal-card walkin-qr-card">
-        <div class="walkin-qr-header">
-          <span class="walkin-qr-badge"><i class="fa-solid fa-clock"></i> Temporary</span>
-          <span class="ticket-brand-sm">CommutAI</span>
-        </div>
-        <canvas id="walkin-qr-canvas" width="180" height="180"></canvas>
-        <p class="walkin-qr-code" id="walkin-qr-code">TMP-XXXXXX</p>
-        <div class="walkin-qr-details">
-          <div class="walkin-qr-row"><span>Passenger</span><strong id="walkin-qr-name">—</strong></div>
-          <div class="walkin-qr-row"><span>Type</span><strong id="walkin-qr-type">Regular</strong></div>
-          <div class="walkin-qr-row"><span>Boarding</span><strong id="walkin-qr-stop">—</strong></div>
-          <div class="walkin-qr-row"><span>Fare</span><strong id="walkin-qr-fare">₱65.00</strong></div>
-        </div>
-        <p class="walkin-qr-note">Show this code to the conductor for boarding verification. Valid for this trip only.</p>
-        <button class="btn-primary" id="walkin-qr-board"><i class="fa-solid fa-circle-check"></i> Confirm Boarding</button>
-        <button class="btn-ghost-block" id="walkin-qr-close">Cancel</button>
+        <button class="btn-ghost-block" id="boarding-type-cancel">Cancel</button>
       </div>
     </div>
 
@@ -291,7 +275,7 @@
       </div>
       <div class="section-row"><h4>Trip progress</h4></div>
       <div class="progress-track"><div class="progress-fill" id="tripinfo-progress" style="width:38%"></div></div>
-      <p class="progress-caption">Passed Barangay Alae · Next stop: Sumilao</p>
+      <p class="progress-caption" id="tripinfo-progress-caption">Passed Barangay Alae · Next stop: Sumilao</p>
 
       <div class="section-row"><h4>Stop timeline</h4></div>
       <div class="timeline" id="stop-timeline"></div>

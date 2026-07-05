@@ -3,9 +3,14 @@
    All data below is 100% simulated in-memory (no backend/API).
    ============================================================ */
 
+   
 /* ---------- Fake data store ---------- */
 const DB = {
   passenger: { name: "Juan Dela Cruz", initials: "JD", type: "Regular" },
+  tickets: [
+    { id: "TRIP-001", code: "CMT-29X7K4", status: "Boarding", discount: "Student", expiry: "Today" },
+    { id: "TRIP-002", code: "CMT-82Q1Z7", status: "Completed", discount: "None", expiry: "Yesterday" },
+  ],
   terminals: [
     { name: "Manolo Fortich Central Terminal", brgy: "Poblacion", dist: "0.4 km", status: "ok", buses: 6 },
     { name: "Agora Terminal", brgy: "Cagayan de Oro", dist: "27.9 km", status: "busy", buses: 14 },
@@ -21,7 +26,6 @@ const DB = {
   ],
   notifications: [
     { type: "info", icon: "fa-bus", title: "Bus arriving in 3 minutes", text: "Bus 014 is approaching Manolo Fortich Central Terminal.", time: "Just now" },
-    { type: "warn", icon: "fa-users", title: "Terminal crowded", text: "Agora Terminal is experiencing high passenger volume.", time: "12 min ago" },
     { type: "info", icon: "fa-circle-check", title: "Trip completed", text: "Your trip to Cagayan de Oro has been marked complete.", time: "Yesterday" },
     { type: "danger", icon: "fa-ban", title: "Bus full", text: "Bus 014 has reached maximum capacity.", time: "Yesterday" },
     { type: "info", icon: "fa-bullhorn", title: "Schedule update", text: "An additional 5:30 PM trip has been added on the Manolo Fortich ⇄ Cagayan de Oro route.", time: "2 days ago" },
@@ -40,16 +44,17 @@ function goTo(screenName){
   const target = document.querySelector(`.screen[data-screen="${screenName}"]`);
   if(target){ target.classList.add("active"); target.scrollTop = 0; }
 
-  // Bottom nav: visible on home, qronly, notifications, profile
-  const tabsWithNav = ["home","qronly","notifications","profile"];
+  // Bottom nav: visible on home, generateqr, qronly, notifications, profile
+  const tabsWithNav = ["home","generateqr","qronly","notifications","profile","tickethistory"];
   const bottomNav = document.getElementById("bottom-nav");
   bottomNav.style.display = tabsWithNav.includes(screenName) ? "flex" : "none";
   document.querySelectorAll(".nav-item").forEach(item => {
-    item.classList.toggle("active", item.dataset.nav === screenName);
+    item.classList.toggle("active", item.dataset.nav === screenName || (screenName === "generateqr" && item.dataset.nav === "generateqr"));
   });
 
   // When navigating to qronly, auto-generate if no code yet
   if(screenName === "qronly") ensureQROnlyCode();
+  if(screenName === "tickethistory") openTicketHistory();
   // When navigating to tracking, refresh the wait card
   if(screenName === "tracking") renderTrackWaitCard();
 }
@@ -84,6 +89,7 @@ document.addEventListener("submit", (e) => {
 
 /* ---------- Splash → Login ---------- */
 window.addEventListener("load", () => {
+  loadPassengerVerification();
   setTimeout(() => { goTo("login"); }, 2200);
 });
 
@@ -128,6 +134,12 @@ let passengerLocation = null;
 let boardingList    = [];
 let waitingRequests = [];
 let occupancyState  = null;
+let passengerDiscount = null;
+let passengerVerification = null;
+let activeTicketCode = null;
+let activeTicketStatus = "Scanned QR — waiting for alighting scan";
+let activeTicketDiscount = "None";
+let activeTicketExpiry = "Today";
 
 function loadOccupancyState(){
   try {
@@ -188,14 +200,12 @@ async function reverseGeocode(lat, lon){
 /* ---------- Request location then create waiting request ---------- */
 function requestLocationAndWait(){
   const btn = document.getElementById("track-wait-btn");
-  if(btn){ btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Getting location…`; }
-
   if(!navigator.geolocation){
-    if(btn){ btn.disabled = false; }
-    createWaitRequest("Unknown location", null, "Location unavailable");
-    showToast("Geolocation not supported — request sent");
+    showToast("Please turn on location services first");
     return;
   }
+
+  if(btn){ btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Getting location…`; }
 
   navigator.geolocation.getCurrentPosition(
     async (pos) => {
@@ -209,11 +219,8 @@ function requestLocationAndWait(){
       showToast("Location found — driver notified");
     },
     () => {
-      // Permission denied or unavailable — still send request without location
-      savePassengerLocation("Location unavailable", null);
-      createWaitRequest("Location unavailable", null, "Location unavailable");
       if(btn){ btn.disabled = false; }
-      showToast("Location access denied — request sent without GPS");
+      showToast("Please allow location access to continue");
     },
     { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
   );
@@ -221,13 +228,11 @@ function requestLocationAndWait(){
 
 function createWaitRequest(locationName, coords, locationLabel){
   const id = `WRQ-${Math.floor(Math.random() * 90000 + 10000)}`;
-  // Use the nearest route stop name as "stop" for driver display,
-  // but also store the resolved place name so all roles can show it.
   waitRequest = {
     id,
     name: "Juan Dela Cruz",
-    stop: locationName,          // shown as "Waiting at <stop>" in driver/conductor
-    placeName: locationName,     // human-readable place shown to all roles
+    stop: locationName,
+    placeName: locationName,
     accepted: false,
     status: "waiting",
     requestedAt: Date.now(),
@@ -239,20 +244,14 @@ function createWaitRequest(locationName, coords, locationLabel){
   saveWaitingRequests();
   renderTrackWaitCard();
   renderStandingCard();
-
-  // Auto-simulate driver acknowledgement after 2.4 s
   clearTimeout(waitConfirmTimer);
   waitConfirmTimer = setTimeout(() => {
-    if(!waitRequest || waitRequest.status === "passed") return;
-    waitRequest.accepted = true;
-    const idx = waitingRequests.findIndex(r => r.id === waitRequest.id);
-    if(idx !== -1) waitingRequests[idx].accepted = true;
-    saveWaitingRequests();
-    renderTrackWaitCard();
-    renderStandingCard();
-    renderNotifications();
-    showToast("Driver has seen your request");
-  }, 2400);
+    if(waitRequest && waitRequest.status === "waiting") {
+      cancelWaitRequest();
+      showToast("Waiting request expired");
+    }
+  }, 20000);
+  showToast("Waiting request sent");
 }
 
 function cancelWaitRequest(){
@@ -327,16 +326,42 @@ function renderStandingCard(){
 
 /* ---------- QR-only screen (generate QR, no waiting logic) ---------- */
 let qrOnlyCurrentCode = null;
+let scannedTicketData = null;
+let generatedQRData = null; // Store generated QR data
+
+function loadScannedTicketData(){
+  const SCANNED_TICKETS_KEY = "commutai-scanned-tickets";
+  try {
+    const stored = localStorage.getItem(SCANNED_TICKETS_KEY);
+    const tickets = stored ? JSON.parse(stored) : [];
+    // Get the most recent scanned ticket
+    scannedTicketData = tickets.length > 0 ? tickets[0] : null;
+    if(scannedTicketData){
+      qrOnlyCurrentCode = scannedTicketData.code;
+      activeTicketCode = scannedTicketData.code;
+      activeTicketStatus = scannedTicketData.status || "Scanned QR — waiting for alighting scan";
+      activeTicketDiscount = scannedTicketData.mainPassenger?.discount || "None";
+    }
+  } catch(e) {
+    scannedTicketData = null;
+  }
+}
 
 function generateQROnlyCode(){
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let out = "CMT-";
+  const prefix = (activeTicketDiscount || "None").toLowerCase().includes("student")
+    ? "STU"
+    : (activeTicketDiscount || "None").toLowerCase().includes("senior")
+      ? "SEN"
+      : (activeTicketDiscount || "None").toLowerCase().includes("pwd")
+        ? "PWD"
+        : "REG";
+  let out = "";
   for(let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
-  return out;
+  return `CMT-${prefix}-${out}`;
 }
 
-function drawQROnlyCanvas(code){
-  const canvas = document.getElementById("qronly-canvas");
+function drawTicketHistoryCanvas(canvas, code){
   if(!canvas) return;
   const ctx  = canvas.getContext("2d");
   const size = canvas.width;
@@ -367,23 +392,168 @@ function drawQROnlyCanvas(code){
   }
 }
 
-function ensureQROnlyCode(){
-  if(!qrOnlyCurrentCode){
-    qrOnlyCurrentCode = generateQROnlyCode();
-    renderQROnly();
+function drawQROnlyCanvas(code){
+  const canvas = document.getElementById("qronly-canvas");
+  if(!canvas) return;
+  drawTicketHistoryCanvas(canvas, code);
+
+  let s = code.split("").reduce((acc, c) => acc + c.charCodeAt(0), 0) * 31 + (Date.now() % 10000);
+  function rand(){ s = (s * 9301 + 49297) % 233280; return s / 233280; }
+
+  for(let y = 0; y < cells; y++){
+    for(let x = 0; x < cells; x++){
+      const inTL = x < 7 && y < 7;
+      const inTR = x >= cells - 7 && y < 7;
+      const inBL = x < 7 && y >= cells - 7;
+      if(inTL || inTR || inBL){
+        const lx = inTL ? x : inTR ? x - (cells - 7) : x;
+        const ly = inBL ? y - (cells - 7) : y;
+        const border = lx===0||lx===6||ly===0||ly===6;
+        const core   = lx>=2&&lx<=4&&ly>=2&&ly<=4;
+        if(border || core) ctx.fillRect(x*cell, y*cell, cell, cell);
+      } else {
+        if(rand() > 0.56) ctx.fillRect(x*cell, y*cell, cell, cell);
+      }
+    }
   }
+}
+
+function ensureQROnlyCode(){
+  loadScannedTicketData();
+  
+  // Load generated QR from storage if available
+  const storedGeneratedQR = loadGeneratedQRData();
+  if(storedGeneratedQR){
+    generatedQRData = storedGeneratedQR;
+  }
+  
+  // Load passenger verification status to apply approved discounts
+  loadPassengerVerification();
+  
+  // Check for generated QR first (user-generated), then scanned (conductor-scanned)
+  if(generatedQRData){
+    qrOnlyCurrentCode = generatedQRData.qrCode;
+    scannedTicketData = generatedQRData;
+    activeTicketStatus = generatedQRData.status || "Ready to scan";
+    activeTicketDiscount = passengerDiscount || generatedQRData.mainPassenger?.discount || "Regular";
+    
+    // If passenger has approved discount, update the QR data with it
+    if(passengerVerification && passengerVerification.status === "Approved"){
+      scannedTicketData.mainPassenger.discount = passengerDiscount;
+      if(scannedTicketData.groupMembers){
+        // Update each group member's discount if approved
+        scannedTicketData.groupMembers.forEach(m => {
+          m.category = passengerDiscount;
+        });
+      }
+    }
+  } else if(scannedTicketData){
+    qrOnlyCurrentCode = scannedTicketData.code;
+    activeTicketStatus = scannedTicketData.status || "Scanned QR — waiting for alighting scan";
+    activeTicketDiscount = scannedTicketData.mainPassenger?.discount || "None";
+  } else {
+    // No QR data available, redirect to form
+    goTo("generateqr");
+    return;
+  }
+  renderQROnly();
 }
 
 function renderQROnly(){
   const codeEl   = document.getElementById("qronly-code");
   const statusEl = document.getElementById("qronly-status");
-  if(codeEl)   codeEl.textContent   = qrOnlyCurrentCode || "—";
-  if(statusEl) statusEl.textContent = "Ready to scan";
+  const statusTextEl = document.getElementById("qronly-status-text");
+  const boardingEl = document.getElementById("qronly-boarding");
+  const destinationEl = document.getElementById("qronly-destination");
+  const discountTextEl = document.getElementById("qronly-discount-text");
+  const partySizeRow = document.getElementById("qronly-party-size-row");
+  const partySizeEl = document.getElementById("qronly-party-size");
+  const totalFareRow = document.getElementById("qronly-total-fare-row");
+  const totalFareEl = document.getElementById("qronly-total-fare");
+  const groupDetailsEl = document.getElementById("qronly-group-details");
+  const groupListEl = document.getElementById("qronly-group-list");
+  
+  if(codeEl) codeEl.textContent = qrOnlyCurrentCode || "—";
+  if(statusEl) statusEl.textContent = activeTicketStatus;
+  if(statusTextEl) statusTextEl.textContent = activeTicketStatus;
+  
+  // Display scanned ticket details if available
+  if(scannedTicketData){
+    if(boardingEl) boardingEl.textContent = scannedTicketData.boardingStop || "—";
+    if(destinationEl) destinationEl.textContent = scannedTicketData.destination || "—";
+    if(discountTextEl) discountTextEl.textContent = scannedTicketData.mainPassenger?.discount || activeTicketDiscount;
+    
+    // Show party size and total fare for groups ONLY
+    if(scannedTicketData.partySize > 1){
+      if(partySizeRow) partySizeRow.hidden = false;
+      if(partySizeEl) partySizeEl.textContent = scannedTicketData.partySize;
+      if(totalFareRow) totalFareRow.hidden = false;
+      if(totalFareEl) totalFareEl.textContent = `₱${(scannedTicketData.totalFare || 0).toFixed(2)}`;
+    } else {
+      if(partySizeRow) partySizeRow.hidden = true;
+      if(totalFareRow) totalFareRow.hidden = true;
+    }
+  } else {
+    if(boardingEl) boardingEl.textContent = "—";
+    if(destinationEl) destinationEl.textContent = "—";
+    if(discountTextEl) discountTextEl.textContent = activeTicketDiscount;
+    if(partySizeRow) partySizeRow.hidden = true;
+    if(totalFareRow) totalFareRow.hidden = true;
+  }
+  
+  // Display group details ONLY for groups
+  if(scannedTicketData && scannedTicketData.groupMembers && groupDetailsEl && groupListEl){
+    groupDetailsEl.hidden = false;
+    groupListEl.innerHTML = scannedTicketData.groupMembers.map(member => `
+      <div style="background: var(--bg-elevated); border-radius: 12px; padding: 16px; margin-bottom: 12px; border: 1px solid var(--border-light);">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 10px;">
+          <div>
+            <p style="font-size: 11px; font-weight: 600; color: var(--primary-green); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px;">
+              Person ${member.number}
+            </p>
+            <p style="font-size: 15px; font-weight: 600; color: var(--text-main); margin-bottom: 2px;">
+              ${member.name}
+            </p>
+            <p style="font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 4px;">
+              <i class="fa-solid fa-tag" style="font-size: 10px;"></i>
+              ${member.category}
+            </p>
+          </div>
+          <div style="text-align: right;">
+            <p style="font-size: 11px; color: var(--text-muted); margin-bottom: 4px;">Fare</p>
+            <p style="font-size: 16px; font-weight: 700; color: var(--primary-green);">
+              ₱${(member.fare || 0).toFixed(2)}
+            </p>
+          </div>
+        </div>
+        <div style="display: flex; gap: 12px; padding-top: 10px; border-top: 1px solid var(--border-light);">
+          <div style="flex: 1;">
+            <p style="font-size: 10px; color: var(--text-muted); margin-bottom: 3px;">Seat</p>
+            <p style="font-size: 12px; font-weight: 600; color: var(--text-main); display: flex; align-items: center; gap: 4px;">
+              <i class="fa-solid ${member.seatType === 'standing' ? 'fa-person' : 'fa-chair'}" style="font-size: 10px; color: var(--text-muted);"></i>
+              ${member.seat}
+            </p>
+          </div>
+          <div style="flex: 1;">
+            <p style="font-size: 10px; color: var(--text-muted); margin-bottom: 3px;">QR Code</p>
+            <p style="font-size: 11px; font-weight: 500; color: var(--text-main); font-family: 'JetBrains Mono', monospace;">
+              ${member.qrCode || "—"}
+            </p>
+          </div>
+        </div>
+      </div>
+    `).join("");
+  } else if(groupDetailsEl) {
+    groupDetailsEl.hidden = true;
+  }
+  
   drawQROnlyCanvas(qrOnlyCurrentCode || "CMT-000000");
 }
 
 function regenerateQROnly(){
   qrOnlyCurrentCode = generateQROnlyCode();
+  activeTicketStatus = "Scanned QR — waiting for alighting scan";
+  activeTicketCode = qrOnlyCurrentCode;
   renderQROnly();
   showToast("New QR code generated");
 }
@@ -442,6 +612,175 @@ document.getElementById("ticket-form").addEventListener("submit", (e) => {
   showToast("QR code generated — show to conductor");
 });
 
+/* ---------- Ticket history + verification ---------- */
+function getDiscountLabel(type){
+  if(type === "student") return "Student";
+  if(type === "senior") return "Senior Citizen";
+  if(type === "pwd") return "PWD";
+  return "None";
+}
+
+function renderTicketHistory(){
+  const list = document.getElementById("tickethistory-list");
+  if(list){
+    list.innerHTML = DB.tickets.map(t => `
+      <div class="ticket-history-item">
+        <div class="ticket-history-head">
+          <div>
+            <p class="ticket-history-title">${t.code}</p>
+            <p class="ticket-history-sub">${t.id} · ${t.status}</p>
+          </div>
+          <span class="ticket-history-pill">${t.expiry}</span>
+        </div>
+        <canvas class="ticket-history-canvas" data-ticket-code="${t.code}" width="140" height="140"></canvas>
+        <div class="ticket-history-details">
+          <div class="ticket-history-detail"><span>Route</span><strong>Manolo Fortich ⇄ Agora</strong></div>
+          <div class="ticket-history-detail"><span>Discount</span><strong>${t.discount}</strong></div>
+          <div class="ticket-history-detail"><span>Status</span><strong>${t.status}</strong></div>
+          <div class="ticket-history-detail"><span>Expiry</span><strong>${t.expiry}</strong></div>
+        </div>
+      </div>
+    `).join("");
+    list.querySelectorAll(".ticket-history-canvas").forEach(item => {
+      drawTicketHistoryCanvas(item, item.dataset.ticketCode || "CMT-000000");
+    });
+  }
+}
+
+function openTicketHistory(){
+  if(!qrOnlyCurrentCode) regenerateQROnly();
+  renderTicketHistory();
+  goTo("tickethistory");
+}
+
+function markTicketStatus(status){
+  activeTicketStatus = status;
+  renderQROnly();
+  renderTicketHistory();
+  showToast(status);
+}
+
+function readFileAsDataURL(file){
+  return new Promise((resolve) => {
+    if(!file){ resolve(null); return; }
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleIdUpload(e){
+  e.preventDefault();
+  if(passengerVerification && passengerVerification.status !== "Rejected") {
+    showToast("Your submitted ID verification cannot be edited while pending or approved");
+    return;
+  }
+
+  const formData = new FormData(e.target);
+  const idType = formData.get("idType");
+  const expiryDate = "Admin-set expiry";
+  const file = e.target.elements.idImage.files[0];
+  const hasImage = Boolean(file);
+  const imageDataUrl = await readFileAsDataURL(file);
+  passengerDiscount = getDiscountLabel(idType);
+  passengerVerification = { type: idType, expiryDate, status: "Pending approval", hasImage, editable: false, imageDataUrl };
+  activeTicketDiscount = passengerDiscount;
+  const request = {
+    id: `REQ-${Date.now()}`,
+    name: "Juan Dela Cruz",
+    type: idType,
+    expiryDate,
+    status: "Pending approval",
+    submittedAt: Date.now(),
+    hasImage,
+    imageName: hasImage ? file.name : null,
+    imageDataUrl,
+    editable: false,
+  };
+  const requests = JSON.parse(localStorage.getItem("commutai-discount-requests") || "[]");
+  requests.unshift(request);
+  localStorage.setItem("commutai-discount-requests", JSON.stringify(requests));
+  localStorage.setItem("commutai-passenger-verification", JSON.stringify(passengerVerification));
+  document.getElementById("id-upload-status").textContent = `Submitted ${passengerDiscount} ID for approval. ${expiryDate}`;
+  updateVerificationBadge("Pending approval");
+  renderQROnly();
+  renderTicketHistory();
+  disableIdForm();
+  showToast("ID submitted for approval");
+}
+
+function updateVerificationBadge(statusValue){
+  const badge = document.getElementById("verification-status-badge");
+  if(!badge) return;
+  badge.textContent = statusValue || "Not submitted";
+  badge.className = "verification-status-badge";
+  if(statusValue === "Pending approval") badge.classList.add("is-pending");
+  else if(statusValue === "Approved") badge.classList.add("is-approved");
+  else if(statusValue === "Rejected") badge.classList.add("is-rejected");
+}
+
+function showIdForm(){
+  const form = document.getElementById("id-upload-form");
+  const status = document.getElementById("id-upload-status");
+  if(!form) return;
+  form.classList.remove("is-hidden");
+  form.querySelectorAll("input, select, button").forEach(el => {
+    el.disabled = false;
+  });
+  const submitBtn = form.querySelector('button[type="submit"]');
+  if(submitBtn) submitBtn.textContent = "Submit for approval";
+  if(status) status.classList.remove("is-hidden");
+}
+
+function disableIdForm(){
+  const form = document.getElementById("id-upload-form");
+  const status = document.getElementById("id-upload-status");
+  if(!form) return;
+  form.classList.add("is-hidden");
+  form.querySelectorAll("input, select, button").forEach(el => {
+    if(el.tagName !== "BUTTON" || el.type !== "submit") {
+      el.disabled = true;
+    }
+  });
+  const submitBtn = form.querySelector('button[type="submit"]');
+  if(submitBtn) {
+    submitBtn.disabled = true;
+    submitBtn.textContent = "Pending approval";
+  }
+  if(status) status.classList.remove("is-hidden");
+}
+
+function loadPassengerVerification(){
+  try {
+    const stored = localStorage.getItem("commutai-passenger-verification");
+    passengerVerification = stored ? JSON.parse(stored) : null;
+    passengerDiscount = passengerVerification ? getDiscountLabel(passengerVerification.type) : "None";
+    activeTicketDiscount = passengerDiscount;
+    if(passengerVerification){
+      document.getElementById("id-upload-status").textContent = `${passengerVerification.status} · ${passengerDiscount} · ${passengerVerification.expiryDate}`;
+      updateVerificationBadge(passengerVerification.status);
+      if(passengerVerification.status === "Pending approval" || passengerVerification.status === "Approved") {
+        disableIdForm();
+      } else {
+        showIdForm();
+      }
+    } else {
+      updateVerificationBadge("Not submitted");
+      showIdForm();
+    }
+  } catch (_) {
+    passengerVerification = null;
+    passengerDiscount = "None";
+    activeTicketDiscount = "None";
+  }
+}
+
+/* ---------- Passenger UI event bindings ---------- */
+document.getElementById("id-upload-form").addEventListener("submit", handleIdUpload);
+const qronlyRegenerateBtn = document.getElementById("qronly-regenerate-btn");
+if(qronlyRegenerateBtn) qronlyRegenerateBtn.addEventListener("click", regenerateQROnly);
+
 /* ---------- Dark mode toggle ---------- */
 const darkToggle = document.getElementById("dark-toggle");
 darkToggle.addEventListener("change", () => {
@@ -460,7 +799,6 @@ function refreshBadge(){
 /* ---------- Random live notification injection ---------- */
 const randomNotifPool = [
   { type:"info", icon:"fa-bus", title:"Bus arriving in 3 minutes", text:"Bus 014 is approaching your nearest terminal." },
-  { type:"warn", icon:"fa-users", title:"Terminal crowded", text:"Higher than usual passenger volume detected nearby." },
   { type:"info", icon:"fa-circle-check", title:"Trip completed", text:"A trip on your saved route has just been completed." },
   { type:"danger", icon:"fa-ban", title:"Bus full", text:"The next scheduled bus has reached maximum capacity." },
 ];
@@ -522,12 +860,6 @@ function renderTerminals(){
       <div class="terminal-icon"><i class="fa-solid fa-building-shield"></i></div>
       <div class="terminal-body">
         <p class="terminal-name">${t.name}</p>
-        <p class="terminal-meta">Brgy. ${t.brgy} · ${t.buses} buses active</p>
-        <div class="terminal-tags">
-          <span class="tag ${t.status === 'busy' ? 'tag--busy' : 'tag--ok'}">
-            ${t.status === 'busy' ? 'Crowded' : 'Normal flow'}
-          </span>
-        </div>
       </div>
       <span class="terminal-dist">${t.dist}</span>
     </div>
@@ -618,24 +950,22 @@ function tickTracking(){
   document.getElementById("track-eta").textContent = `${m}:${s}`;
   trackSpeed = Math.max(0, Math.min(60, trackSpeed + (Math.random() > 0.5 ? 2 : -2)));
   document.getElementById("track-speed").textContent = trackSpeed;
-  
-  // Load real-time occupancy from conductor scans
+
   loadOccupancyState();
   if(occupancyState){
     trackSeats = occupancyState.seats || trackSeats;
     trackOnboard = occupancyState.passengers || trackOnboard;
-  } else {
-    // Fallback to simulated fluctuation
-    if(Math.random() > 0.85){
-      trackSeats   = Math.max(0, Math.min(25, trackSeats + (Math.random() > 0.5 ? -1 : 1)));
-      trackOnboard = Math.max(0, Math.min(35, trackOnboard + (Math.random() > 0.5 ? 1 : -1)));
-      if(trackSeats + trackOnboard > 35) trackOnboard = 35 - trackSeats;
-    }
   }
-  
+
   document.getElementById("track-seats").textContent = trackSeats;
   document.getElementById("track-onboard").textContent = trackOnboard;
-  
+
+  const busLocationEl = document.getElementById("track-bus-location");
+  if(busLocationEl){
+    const locationText = passengerLocation ? `Bus location: ${passengerLocation.label}` : "Bus location: Awaiting live update";
+    busLocationEl.textContent = locationText;
+  }
+
   const path = document.getElementById("track-path");
   const bus  = document.getElementById("track-bus");
   if(path && bus){
@@ -660,6 +990,165 @@ function updateFare(){
   if(el) el.textContent = "₱65.00";
 }
 
+function renderGroupMemberFields(count){
+  const groupMembersList = document.getElementById("group-members-list");
+  if(!groupMembersList) return;
+  
+  groupMembersList.innerHTML = Array.from({ length: count }, (_, idx) => `
+    <div class="form-member-card" style="background: var(--bg-elevated); border-radius: 12px; padding: 12px; margin-bottom: 8px; border: 1px solid var(--border-light);">
+      <label class="field">
+        <span>Person ${idx + 1} name</span>
+        <input type="text" class="group-member-name" data-index="${idx}" placeholder="Full name" aria-label="Person ${idx + 1} name">
+      </label>
+      <label class="field">
+        <span>Person ${idx + 1} category</span>
+        <select class="group-member-category" data-index="${idx}" aria-label="Person ${idx + 1} category">
+          <option value="regular">Regular</option>
+          <option value="student">Student</option>
+          <option value="senior">Senior Citizen</option>
+          <option value="pwd">PWD</option>
+        </select>
+      </label>
+    </div>
+  `).join("");
+}
+
+function handleIndividualQRGeneration(form){
+  const qrCode = generateQROnlyCode();
+  
+  generatedQRData = {
+    qrCode,
+    code: qrCode,
+    mainPassenger: {
+      name: "Passenger",
+      category: "individual",
+      discount: "Regular",
+    },
+    groupMembers: null,
+    totalFare: 65,
+    partySize: 1,
+    status: "Ready to scan",
+    destination: "Agora",
+    scannedAt: Date.now(),
+  };
+
+  qrOnlyCurrentCode = qrCode;
+  scannedTicketData = generatedQRData;
+  activeTicketDiscount = generatedQRData.mainPassenger.discount;
+  
+  // Store in localStorage so it persists in My QR
+  storeGeneratedQRData(generatedQRData);
+  
+  goTo("qronly");
+  setTimeout(() => renderQROnly(), 100);
+  showToast("QR generated successfully");
+}
+
+function handleGroupQRGeneration(form){
+  const groupSize = parseInt(form.querySelector('input[name="groupSize"]').value) || 2;
+
+  // Collect member names and categories
+  const members = [];
+  let totalFare = 0;
+  
+  document.querySelectorAll(".group-member-name").forEach((input, idx) => {
+    const name = input.value;
+    const category = document.querySelector(`.group-member-category[data-index="${idx}"]`)?.value || "regular";
+    
+    if(!name){
+      showToast(`Please enter name for Person ${idx + 1}`);
+      throw new Error("Incomplete group info");
+    }
+    
+    // Default to Regular fare, admin verifies for discounts
+    const fare = 65;
+    totalFare += fare;
+    
+    members.push({
+      number: idx + 1,
+      name,
+      category: formatDiscountLabel(category),
+      seat: "—",
+      seatType: "seat",
+      fare,
+      qrCode: makePassengerQrCode(category),
+    });
+  });
+
+  const mainQRCode = generateQROnlyCode();
+  
+  generatedQRData = {
+    qrCode: mainQRCode,
+    code: mainQRCode,
+    mainPassenger: {
+      name: members[0].name,
+      category: "group",
+      discount: "Regular",
+    },
+    groupMembers: members,
+    totalFare,
+    partySize: members.length,
+    status: "Ready to scan",
+    destination: "Agora",
+    scannedAt: Date.now(),
+  };
+
+  qrOnlyCurrentCode = mainQRCode;
+  scannedTicketData = generatedQRData;
+  activeTicketDiscount = generatedQRData.mainPassenger.discount;
+  
+  // Store in localStorage so it persists in My QR
+  storeGeneratedQRData(generatedQRData);
+  
+  goTo("qronly");
+  setTimeout(() => renderQROnly(), 100);
+  showToast(`Group QR generated for ${members.length} people`);
+}
+
+function storeGeneratedQRData(qrData){
+  const GENERATED_QR_KEY = "commutai-generated-qr";
+  try {
+    localStorage.setItem(GENERATED_QR_KEY, JSON.stringify(qrData));
+  } catch(e) {
+    console.error("Failed to store generated QR:", e);
+  }
+}
+
+function loadGeneratedQRData(){
+  const GENERATED_QR_KEY = "commutai-generated-qr";
+  try {
+    const stored = localStorage.getItem(GENERATED_QR_KEY);
+    if(stored){
+      return JSON.parse(stored);
+    }
+  } catch(e) {
+    console.error("Failed to load generated QR:", e);
+  }
+  return null;
+}
+
+function makePassengerQrCode(type = "regular"){
+  const prefix = type === "student" ? "STU" : type === "senior" ? "SEN" : type === "pwd" ? "PWD" : "REG";
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for(let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return `CMT-${prefix}-${out}`;
+}
+
+function getDiscountMultiplier(type){
+  if(type === "student") return 0.75; // 25% discount
+  if(type === "senior") return 0.6;   // 40% discount
+  if(type === "pwd") return 0.6;      // 40% discount
+  return 1;                            // Regular price
+}
+
+function formatDiscountLabel(type){
+  if(type === "student") return "Student";
+  if(type === "senior") return "Senior Citizen";
+  if(type === "pwd") return "PWD";
+  return "Regular";
+}
+
 /* ---------- Init ---------- */
 function init(){
   renderUpcoming();
@@ -672,12 +1161,62 @@ function init(){
   loadBoardingList();
   loadWaitingRequests();
   loadOccupancyState(); // Load real-time occupancy
+  loadScannedTicketData(); // Load scanned ticket data
+  
+  // Load generated QR data if available
+  const storedGeneratedQR = loadGeneratedQRData();
+  if(storedGeneratedQR){
+    generatedQRData = storedGeneratedQR;
+  }
+  
   renderTrackWaitCard();
   renderStandingCard();
 
   // QR-only regenerate button
   const regenBtn = document.getElementById("qronly-regenerate-btn");
-  if(regenBtn) regenBtn.addEventListener("click", regenerateQROnly);
+  if(regenBtn) regenBtn.addEventListener("click", () => goTo("generateqr"));
+
+  // QR generation form
+  const qrGenForm = document.getElementById("qr-generation-form");
+  if(qrGenForm){
+    const travelTypeRadios = qrGenForm.querySelectorAll('input[name="travelType"]');
+    const groupSizeInput = qrGenForm.querySelector('input[name="groupSize"]');
+    const individualFormSection = document.getElementById("individual-form-section");
+    const groupFormSection = document.getElementById("group-form-section");
+    const groupMembersList = document.getElementById("group-members-list");
+
+    // Toggle between individual and group forms
+    travelTypeRadios.forEach(radio => {
+      radio.addEventListener("change", (e) => {
+        const isGroup = e.target.value === "group";
+        if(isGroup){
+          individualFormSection.hidden = true;
+          groupFormSection.hidden = false;
+          renderGroupMemberFields(parseInt(groupSizeInput.value) || 2);
+        } else {
+          individualFormSection.hidden = false;
+          groupFormSection.hidden = true;
+        }
+      });
+    });
+
+    // Update group members when size changes
+    groupSizeInput.addEventListener("change", (e) => {
+      renderGroupMemberFields(parseInt(e.target.value) || 2);
+    });
+
+    // Form submission
+    qrGenForm.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const travelType = qrGenForm.querySelector('input[name="travelType"]:checked').value;
+      
+      if(travelType === "individual"){
+        handleIndividualQRGeneration(qrGenForm);
+      } else {
+        handleGroupQRGeneration(qrGenForm);
+      }
+    });
+  }
 
   // Hide bottom nav until we reach a nav screen
   document.getElementById("bottom-nav").style.display = "none";
@@ -689,5 +1228,6 @@ function init(){
   setInterval(maybeInjectNotification, 7000);
   setInterval(checkWaitingRequestStatus, 2000);
   setInterval(loadOccupancyState, 2000); // Sync occupancy every 2s
+  setInterval(loadScannedTicketData, 2000); // Sync scanned tickets every 2s
 }
 init();

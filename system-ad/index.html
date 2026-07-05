@@ -28,6 +28,8 @@
       <button class="side-link" data-view="vehicles"><i class="fa-solid fa-bus"></i><span>Vehicles</span></button>
       <button class="side-link" data-view="routes"><i class="fa-solid fa-route"></i><span>Routes</span></button>
       <button class="side-link" data-view="terminals"><i class="fa-solid fa-building-shield"></i><span>Terminals</span></button>
+      <button class="side-link" data-view="verification"><i class="fa-solid fa-id-card"></i><span>ID Verification</span></button>
+      <button class="side-link" data-view="fraud"><i class="fa-solid fa-shield-halved"></i><span>Fraud Detection</span><span class="side-badge side-badge--warn">⚠</span></button>
       <button class="side-link" data-view="reports"><i class="fa-solid fa-file-lines"></i><span>Reports</span></button>
       <button class="side-link" data-view="ai"><i class="fa-solid fa-microchip"></i><span>AI Monitoring</span><span class="side-badge side-badge--live">LIVE</span></button>
       <button class="side-link" data-view="settings"><i class="fa-solid fa-gear"></i><span>Settings</span></button>
@@ -62,6 +64,11 @@
       <section class="view active" data-view="dashboard">
         <div class="view-head">
           <div><h1>System Overview</h1><p>CommutAI network-wide statistics · Bukidnon region</p></div>
+        </div>
+
+        <div class="panel" style="margin-bottom:20px;">
+          <div class="panel-head"><h3>ID verification requests</h3><span class="panel-tag">Pending review</span></div>
+          <div id="discount-requests-list"></div>
         </div>
 
         <div class="kpi-grid kpi-grid--6">
@@ -171,6 +178,50 @@
           <div class="search-bar"><i class="fa-solid fa-magnifying-glass"></i><input class="entity-search" data-entity="terminals" placeholder="Search by terminal name"></div>
         </div>
         <div class="entity-grid" id="grid-terminals"></div>
+      </section>
+
+      <!-- ============ ID VERIFICATION ============ -->
+      <section class="view" data-view="verification">
+        <div class="view-head">
+          <div><h1>ID Verification</h1><p>Review uploaded IDs and approve or deny discount requests</p></div>
+        </div>
+        <div class="verification-layout">
+          <div class="panel">
+            <div class="panel-head"><h3>Verification queue</h3><span class="panel-tag" id="verification-count">0 requests</span></div>
+            <div class="verification-list" id="verification-list"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>Review details</h3><span class="panel-tag">Selection</span></div>
+            <div id="verification-review"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ FRAUD DETECTION ============ -->
+      <section class="view" data-view="fraud">
+        <div class="view-head">
+          <div><h1>Fraud Detection & Analysis</h1><p>Monitor suspicious activities and high-risk users</p></div>
+          <span class="pill pill-live"><i class="fa-solid fa-shield-halved"></i> Active monitoring</span>
+        </div>
+
+        <div class="fraud-stats" id="fraud-stats"></div>
+
+        <div class="fraud-layout">
+          <div class="panel">
+            <div class="panel-head">
+              <h3>High-Risk Users</h3>
+              <span class="panel-tag">Requires Review</span>
+            </div>
+            <div id="fraud-high-risk-users"></div>
+          </div>
+          <div class="panel">
+            <div class="panel-head">
+              <h3>Suspicious Patterns</h3>
+              <span class="panel-tag">Detected</span>
+            </div>
+            <div id="fraud-patterns"></div>
+          </div>
+        </div>
       </section>
 
       <!-- ============ REPORTS ============ -->

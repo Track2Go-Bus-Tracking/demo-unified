@@ -3,6 +3,53 @@
    All data below is 100% simulated in-memory (no backend/API).
    ============================================================ */
 
+/* ---------- Store scanned ticket data for passenger side ---------- */
+function storeScannedTicket(mainPassenger, allPassengers){
+  const SCANNED_TICKETS_KEY = "commutai-scanned-tickets";
+  try {
+    const stored = localStorage.getItem(SCANNED_TICKETS_KEY);
+    const tickets = stored ? JSON.parse(stored) : [];
+    
+    // Create ticket entry with detailed group information
+    const ticketEntry = {
+      id: mainPassenger.id,
+      code: mainPassenger.qrCode,
+      mainPassenger: {
+        name: mainPassenger.name,
+        category: mainPassenger.category || "individual",
+        discount: formatDiscountLabel(mainPassenger.discount || "regular"),
+        seat: mainPassenger.seat || "—",
+        seatType: mainPassenger.seatType || "seat",
+        fare: mainPassenger.fare || 0,
+      },
+      groupMembers: allPassengers.length > 1 ? allPassengers.map((p, idx) => ({
+        number: idx + 1,
+        name: p.name,
+        category: formatDiscountLabel(p.discount || "regular"),
+        seat: p.seat || (p.seatType === "standing" ? "Standing" : "—"),
+        seatType: p.seatType || "seat",
+        fare: p.fare || 0,
+        qrCode: p.qrCode || "—",
+      })) : null,
+      totalFare: allPassengers.reduce((sum, p) => sum + (p.fare || 0), 0),
+      partySize: allPassengers.length,
+      status: "Scanned QR — waiting for alighting scan",
+      boardingStop: mainPassenger.boardingStop,
+      destination: mainPassenger.destination,
+      checkinTime: mainPassenger.checkinTime,
+      scannedAt: Date.now(),
+    };
+    
+    tickets.unshift(ticketEntry);
+    // Keep only last 10 tickets
+    if(tickets.length > 10) tickets.length = 10;
+    
+    localStorage.setItem(SCANNED_TICKETS_KEY, JSON.stringify(tickets));
+  } catch(e) {
+    console.error("Failed to store scanned ticket:", e);
+  }
+}
+
 /* ---------- Fake passenger manifest ---------- */
 const firstNames = ["Maria","Jose","Ana","Pedro","Rosa","Carlos","Liza","Mark","Grace","Nathan","Erica","Paolo","Divine","Ronnel","Kristine","Allan","Joy","Ferdinand","Angel","Renz"];
 const lastNames  = ["Santos","Reyes","Cruz","Bautista","Garcia","Torres","Flores","Ramos","Aquino","Mendoza","Villanueva","Castro","Gonzales","Del Rosario","Pascual"];
@@ -78,10 +125,27 @@ function buildStopsForConductor(){
 }
 
 
+function makePassengerQrCode(type = "regular"){
+  const prefix = type === "student" ? "STU" : type === "senior" ? "SEN" : type === "pwd" ? "PWD" : "REG";
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let out = "";
+  for(let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
+  return `CMT-${prefix}-${out}`;
+}
+
+function inferPassengerTypeFromCode(code){
+  const prefix = (code || "").split("-")[1]?.toUpperCase() || "";
+  if(prefix === "STU") return "student";
+  if(prefix === "SEN") return "senior";
+  if(prefix === "PWD") return "pwd";
+  return "regular";
+}
+
 function buildManifest(count){
   const list = [];
   for(let i=0;i<count;i++){
     const name = `${firstNames[Math.floor(Math.random()*firstNames.length)]} ${lastNames[Math.floor(Math.random()*lastNames.length)]}`;
+    const type = Math.random() < 0.85 ? "regular" : (Math.random() < 0.5 ? "student" : Math.random() < 0.5 ? "senior" : "pwd");
     list.push({
       id: "PSG-" + (1000 + i),
       name,
@@ -90,6 +154,8 @@ function buildManifest(count){
       fare: fares[Math.floor(Math.random()*fares.length)],
       status: "pending",
       checkinTime: null,
+      qrCode: makePassengerQrCode(type),
+      discount: type,
     });
   }
   return list;
@@ -198,12 +264,61 @@ const scanResult = document.getElementById("scan-result");
 const scannerLaser = document.getElementById("scanner-laser");
 const scanSuccessBadge = document.getElementById("scan-success-badge");
 const scanCurrentStop = document.getElementById("scan-current-stop");
+const boardingModePanel = document.getElementById("boarding-mode-panel");
+const boardingTypeModal = document.getElementById("boarding-type-modal");
+const boardingTypeConfirmBtn = document.getElementById("boarding-type-confirm");
+const boardingTypeCancelBtn = document.getElementById("boarding-type-cancel");
+const boardingTypeIndividualBtn = document.getElementById("boarding-type-individual");
+const boardingTypeGroupBtn = document.getElementById("boarding-type-group");
+
 const scanModeButtons = document.querySelectorAll("[data-scan-mode]");
 const discountButtons = document.querySelectorAll("[data-discount]");
+const boardingModeButtons = document.querySelectorAll("[data-boarding-mode]");
 let scanMode = "board";
 let selectedDiscount = "regular";
+// Individual is the default boarding type, matching the pre-selected button in the UI.
+// Default to individual boarding mode
+let scanCategory = "individual";
+
+let scanPassengerType = "regular";
 let scanning = false;
 let scanTimer = null;
+let pendingGroupNames = [];
+let pendingGroupCount = 2;
+let boardingModeSelected = true;
+
+function updateBoardingModePanelVisibility(){
+  if(!boardingModePanel) return;
+  boardingModePanel.hidden = scanMode !== "board";
+}
+
+function openBoardingTypeModal(){
+  if(!boardingTypeModal) return;
+  boardingTypeModal.classList.add("show");
+}
+
+function closeBoardingTypeModal(){
+  if(!boardingTypeModal) return;
+  boardingTypeModal.classList.remove("show");
+}
+
+function applyBoardingTypeSelection(mode){
+  scanCategory = mode;
+  boardingModeSelected = true;
+  if(boardingTypeIndividualBtn){
+    boardingTypeIndividualBtn.classList.toggle("active", mode === "individual");
+  }
+  if(boardingTypeGroupBtn){
+    boardingTypeGroupBtn.classList.toggle("active", mode === "group");
+  }
+}
+
+function boardingCategorySelected(){
+  return !!scanCategory;
+}
+
+
+
 
 scanModeButtons.forEach(button => {
   button.addEventListener("click", (e) => {
@@ -218,18 +333,52 @@ scanModeButtons.forEach(button => {
       scanTimer = null;
     }
     scanning = false;
-    if(scanBtn){
-      scanBtn.disabled = false;
-      scanBtn.textContent = "Scan";
+    updateBoardingModePanelVisibility();
+    if(scanMode !== "board"){
+      hideGroupFormPanel();
+      closeBoardingTypeModal();
     }
+    updateScanButtonState();
     if(scannerLaser) scannerLaser.classList.remove("scanning");
     if(scanSuccessBadge) scanSuccessBadge.hidden = true;
     if(scanResult) scanResult.hidden = true;
   });
 });
 
+
 /* ---------- Seat/Standing assignment after board scan ---------- */
 let pendingBoardPassenger = null;
+
+function updateScanButtonState(){
+  if(!scanBtn) return;
+  scanBtn.disabled = false;
+  scanBtn.textContent = "Scan";
+}
+
+
+function hideGroupFormPanel(){
+  const panel = document.getElementById("group-form-panel");
+  if(panel) panel.hidden = true;
+}
+
+function showGroupFormPanel(){
+  const panel = document.getElementById("group-form-panel");
+  const countInput = document.getElementById("group-count");
+  const namesInput = document.getElementById("group-names");
+  if(panel) panel.hidden = false;
+  if(countInput) countInput.value = pendingGroupCount || 2;
+  if(namesInput) namesInput.value = pendingGroupNames.join("\n");
+}
+
+function getActivePartySize(){
+  if(scanCategory === "group") return Math.max(2, pendingGroupCount || 2);
+  return 1;
+}
+
+function hideSeatAssignPanel(){
+  const panel = document.getElementById("seat-assign-panel");
+  if(panel) panel.hidden = true;
+}
 
 function showSeatAssignPanel(){
   const panel   = document.getElementById("seat-assign-panel");
@@ -241,25 +390,27 @@ function showSeatAssignPanel(){
   // Load current occupancy from shared state
   loadOccupancyState();
 
+  const partySize = getActivePartySize();
   const seatsLeft    = Math.max(0, DB.capacity - dashPassengers);
   const standingLeft = Math.max(0, DB.standingCapacity - dashStanding);
 
   document.getElementById("seat-opt-seat-count").textContent    = `${seatsLeft} free`;
   document.getElementById("seat-opt-standing-count").textContent = `${standingLeft} spots`;
 
-  // Disable seat button if no seats left
-  seatBtn.disabled  = (seatsLeft === 0);
-  // Disable standing button if no standing spots left
-  standBtn.disabled = (standingLeft === 0);
+  seatBtn.disabled  = (seatsLeft < partySize);
+  standBtn.disabled = (standingLeft < partySize);
 
   if(seatsLeft === 0 && standingLeft === 0){
     warning.hidden = false;
     warning.textContent = "Bus is full — no seats or standing spots available.";
     seatBtn.disabled  = true;
     standBtn.disabled = true;
-  } else if(seatsLeft === 0){
+  } else if(seatsLeft < partySize && standingLeft < partySize){
     warning.hidden = false;
-    warning.textContent = "No seats left — only standing spots available.";
+    warning.textContent = `Not enough space for ${partySize} passengers in either seating option.`;
+  } else if(seatsLeft < partySize){
+    warning.hidden = false;
+    warning.textContent = `Only ${seatsLeft} seats are available; standing may be needed for the full group.`;
   } else {
     warning.hidden = true;
   }
@@ -282,45 +433,110 @@ function showSeatAssignPanel(){
   document.getElementById("seat-opt-standing").addEventListener("click", () => confirmBoardAssignment("standing"));
 }
 
-function confirmBoardAssignment(type){
-  if(!pendingBoardPassenger) return;
-  const panel = document.getElementById("seat-assign-panel");
-
+function assignBoardingToPassenger(passenger, type, partySize = 1){
   if(type === "seat"){
-    if(dashSeats <= 0){
-      showToast("No seats available");
-      return;
+    if(dashSeats < partySize){
+      return false;
     }
-    pendingBoardPassenger.seatType = "seat";
-    dashSeats = Math.max(0, dashSeats - 1);
-  } else {
-    if(dashStanding >= DB.standingCapacity){
-      showToast("No standing spots available");
-      return;
-    }
-    pendingBoardPassenger.seatType = "standing";
-    pendingBoardPassenger.seat     = "STD"; // mark as standing in manifest
-    dashStanding++;
-    // Standing passengers do not occupy a seat
+    passenger.seatType = "seat";
+    dashSeats = Math.max(0, dashSeats - partySize);
+    return true;
   }
 
-  // Re-count total passengers
+  if(dashStanding + partySize > DB.standingCapacity){
+    return false;
+  }
+  passenger.seatType = "standing";
+  passenger.seat = "STD";
+  dashStanding += partySize;
+  return true;
+}
+
+function finalizeBoardingForPassenger(passenger, extraNames = [], type = "seat"){
+  if(!passenger) return false;
+
+  const partySize = getActivePartySize();
+  passenger.category = scanCategory;
+  passenger.discount = scanCategory === "group" ? scanPassengerType : inferPassengerTypeFromCode(passenger.qrCode || "");
+  passenger.fare = computeFare(passenger.boardingStop, passenger.destination) * getDiscountMultiplier(passenger.discount);
+
+  if(!assignBoardingToPassenger(passenger, type, partySize)){
+    showToast(type === "seat" ? "No seats available" : "No standing spots available");
+    return false;
+  }
+
+  const passengersToAdd = [passenger];
+  const namesForGroup = extraNames.filter(Boolean);
+  const fallbackNames = Array.from({ length: Math.max(0, partySize - 1) }, (_, idx) => `Companion ${idx + 1}`);
+  const extraPassengers = (namesForGroup.length > 0 ? namesForGroup : fallbackNames).slice(0, Math.max(0, partySize - 1)).map((name, index) => ({
+    id: `PSG-${Date.now()}-${index}`,
+    name,
+    destination: passenger.destination,
+    seat: "",
+    fare: computeFare(passenger.boardingStop, passenger.destination) * getDiscountMultiplier(scanPassengerType),
+    status: "checked",
+    checkinTime: new Date().toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" }),
+    qrCode: makePassengerQrCode(scanPassengerType),
+    discount: scanPassengerType,
+    category: "group",
+    boardingStop: passenger.boardingStop,
+    seatType: "pending"
+  }));
+
+  extraPassengers.forEach((entry) => {
+    const assigned = assignBoardingToPassenger(entry, type, 1);
+    if(assigned){
+      passengersToAdd.push(entry);
+    }
+  });
+
+  passengersToAdd.forEach((entry) => {
+    if(entry === passenger){
+      DB.manifest = DB.manifest.map((p) => p.id === passenger.id ? { ...p, ...entry } : p);
+    } else {
+      DB.manifest.push(entry);
+    }
+  });
+
   dashPassengers = DB.manifest.filter(p => p.status === "checked").length;
-  
-  // Save occupancy state to localStorage for real-time sync
   saveOccupancyState();
-  
   renderDashboard();
   renderMiniCheckins();
 
-  if(panel) panel.hidden = true;
+  // Store scanned ticket data for passenger side display
+  storeScannedTicket(passenger, passengersToAdd);
+
   pendingBoardPassenger = null;
+  pendingGroupNames = [];
+  hideSeatAssignPanel();
+  hideGroupFormPanel();
+  
+  // Hide scan result immediately
+  if(scanResult) scanResult.hidden = true;
 
-  const label = type === "seat" ? "Seat assigned — ready to scan next" : "Standing spot assigned — ready to scan next";
+  const label = scanCategory === "group"
+    ? `Group boarded — ready to scan next`
+    : `Passenger boarded — ready to scan next`;
   showToast(label);
-
-  // Re-enable scan button so conductor can scan next passenger immediately
   cleanupScan("Scan next passenger");
+
+  // After a successful boarding, treat all passengers as individual by default
+  if(scanMode === "board"){
+    scanCategory = "individual";
+    pendingGroupNames = [];
+    closeBoardingTypeModal();
+    hideGroupFormPanel();
+    updateScanButtonState();
+  }
+
+  return true;
+}
+
+
+
+function confirmBoardAssignment(type){
+  if(!pendingBoardPassenger) return;
+  finalizeBoardingForPassenger(pendingBoardPassenger, pendingGroupNames, type);
 }
 
 function cleanupScan(label = "Scan another"){
@@ -328,10 +544,15 @@ function cleanupScan(label = "Scan another"){
     clearTimeout(scanTimer);
     scanTimer = null;
   }
+  hideSeatAssignPanel();
+  hideGroupFormPanel();
+  if(scanResult) scanResult.hidden = true;
+  if(scanSuccessBadge) scanSuccessBadge.hidden = true;
   if(scanBtn){
     scanBtn.disabled = false;
     scanBtn.textContent = label;
   }
+  updateScanButtonState();
   if(scannerLaser){
     scannerLaser.classList.remove("scanning");
   }
@@ -346,10 +567,16 @@ function updateScanCurrentStop(){
 
 function startScan(){
   if(scanning) return;
-  // Hide seat assign panel when starting a new scan
-  const panel = document.getElementById("seat-assign-panel");
-  if(panel) panel.hidden = true;
+  hideSeatAssignPanel();
+  hideGroupFormPanel();
+  
+  // Hide previous scan result when starting a new scan
+  if(scanResult) scanResult.hidden = true;
+  
   pendingBoardPassenger = null;
+
+  // Always close boarding type modal if open
+  closeBoardingTypeModal();
 
   scanning = true;
   scanBtn.disabled = true;
@@ -367,6 +594,7 @@ function startScan(){
   }, 3000);
 }
 
+
 discountButtons.forEach(button => {
   button.addEventListener("click", (e) => {
     e.preventDefault();
@@ -375,7 +603,104 @@ discountButtons.forEach(button => {
   });
 });
 
-scanBtn.addEventListener("click", startScan);
+boardingModeButtons.forEach(button => {
+  button.addEventListener("click", (e) => {
+    e.preventDefault();
+    const mode = button.dataset.boardingMode;
+    applyBoardingTypeSelection(mode);
+    if(scanCategory === "group"){
+      showGroupFormPanel();
+    } else {
+      hideGroupFormPanel();
+    }
+    updateScanButtonState();
+  });
+});
+
+
+const groupFormSubmit = document.getElementById("group-form-submit");
+if(groupFormSubmit){
+  groupFormSubmit.addEventListener("click", (e) => {
+    e.preventDefault();
+    const countInput = document.getElementById("group-count");
+    const namesInput = document.getElementById("group-names");
+    const extraNames = (namesInput?.value || "")
+      .split(/\n|,/) 
+      .map(name => name.trim())
+      .filter(Boolean);
+    const requestedCount = Math.max(2, parseInt(countInput?.value || "2", 10));
+    pendingGroupCount = requestedCount;
+    pendingGroupNames = extraNames.slice(0, Math.max(0, requestedCount - 1));
+    if(pendingGroupNames.length === 0){
+      pendingGroupNames = Array.from({ length: Math.max(0, requestedCount - 1) }, (_, idx) => `Companion ${idx + 1}`);
+    }
+    hideGroupFormPanel();
+    showToast("Group details confirmed — scanning ticket");
+    // Group details are verified: now proceed straight to the QR scan.
+    startScan();
+  });
+}
+
+scanBtn.addEventListener("click", () => {
+  startScan();
+});
+
+/* ---------- Boarding type modal ---------- */
+if(boardingTypeConfirmBtn){
+  boardingTypeConfirmBtn.addEventListener("click", (e)=>{
+    e.preventDefault();
+
+    // Guard: user must pick Individual/Group first
+    if(!scanCategory){
+      showToast("Select Individual or Group");
+      return;
+    }
+
+    closeBoardingTypeModal();
+
+    // Individual: proceed directly to scanning
+    if(scanCategory === "individual"){
+      hideGroupFormPanel();
+      updateScanButtonState();
+      startScan();
+      return;
+    }
+
+    // Group: show the group form, scanning will resume after submit
+    if(scanCategory === "group"){
+      showGroupFormPanel();
+      updateScanButtonState();
+      return;
+    }
+  });
+}
+
+
+if(boardingTypeCancelBtn){
+  boardingTypeCancelBtn.addEventListener("click", (e)=>{
+    e.preventDefault();
+    closeBoardingTypeModal();
+    updateScanButtonState();
+  });
+}
+
+if(boardingTypeIndividualBtn){
+  boardingTypeIndividualBtn.addEventListener("click", (e)=>{
+    e.preventDefault();
+    applyBoardingTypeSelection("individual");
+    updateScanButtonState();
+  });
+}
+
+if(boardingTypeGroupBtn){
+  boardingTypeGroupBtn.addEventListener("click", (e)=>{
+    e.preventDefault();
+    applyBoardingTypeSelection("group");
+    updateScanButtonState();
+  });
+}
+
+
 
 function getCurrentStopName(){
   return DB.stops.find(s => s.state === "current")?.name || DB.stops[0].name;
@@ -408,6 +733,9 @@ function computeFare(boardingStop, destination){
 }
 
 
+updateBoardingModePanelVisibility();
+updateScanButtonState();
+
 function performScan(){
   const pendingList  = DB.manifest.filter(p => p.status === "pending");
   const checkedList  = DB.manifest.filter(p => p.status === "checked");
@@ -415,11 +743,60 @@ function performScan(){
   const now = new Date();
 
   if(scanMode === "board"){
+    // Check for generated QR from passenger app
+    let generatedQR = null;
+    try {
+      const stored = localStorage.getItem("commutai-generated-qr");
+      if(stored) generatedQR = JSON.parse(stored);
+    } catch(e) {
+      console.error("Failed to load generated QR", e);
+    }
+
+    // If there's a generated QR from passenger, use it
+    if(generatedQR && generatedQR.mainPassenger) {
+      const passenger = {
+        id: generatedQR.id || `PSG-${Date.now()}`,
+        name: generatedQR.mainPassenger.name || "Passenger",
+        destination: generatedQR.destination || "Agora",
+        status: "checked",
+        boardingStop: getCurrentStopName(),
+        checkinTime: now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" }),
+        qrCode: generatedQR.qrCode,
+        discount: generatedQR.mainPassenger.discount || "regular",
+        fare: generatedQR.totalFare || 65,
+        seatType: "pending",
+        category: generatedQR.mainPassenger.category || "individual",
+        groupMembers: generatedQR.groupMembers || null,
+      };
+
+      pendingBoardPassenger = passenger;
+      
+      // Show scan result with passenger details
+      showScanResult(passenger, "board-success");
+      if(scannerLaser) scannerLaser.classList.remove("scanning");
+      if(scanBtn){ scanBtn.textContent = "Select seat or standing"; }
+      scanning = false;
+
+      // Keep scan result visible and show seat assignment panel
+      showSeatAssignPanel();
+      
+      showToast("QR scanned successfully");
+      return;
+    }
+
+    // Fallback to simulation if no generated QR
     const simulateDuplicate = checkedList.length > 0 && Math.random() < 0.2;
     if(simulateDuplicate){
       const passenger = checkedList[Math.floor(Math.random()*checkedList.length)];
       showScanResult(passenger, "duplicate-board");
-      cleanupScan("Scan another");
+      
+      // Reset scan button state
+      if(scannerLaser) scannerLaser.classList.remove("scanning");
+      if(scanBtn){ 
+        scanBtn.disabled = false;
+        scanBtn.textContent = "Scan another";
+      }
+      scanning = false;
       return;
     }
 
@@ -430,7 +807,7 @@ function performScan(){
     }
 
     // Check bus full
-    const totalBoarded = dashPassengers; // seats + standing
+    const totalBoarded = dashPassengers;
     if(totalBoarded >= DB.totalCapacity){
       showToast("Bus is full — cannot board more passengers");
       cleanupScan("Scan another");
@@ -443,36 +820,95 @@ function performScan(){
     passenger.alightedTime = null;
     passenger.alightFare   = null;
     passenger.checkinTime  = now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" });
-
-    // Don't update dashPassengers/dashSeats yet — wait for seat assignment
+    passenger.discount = inferPassengerTypeFromCode(passenger.qrCode || "") || "regular";
     pendingBoardPassenger = passenger;
 
+    // Show scan result with passenger details
     showScanResult(passenger, "board-success");
-    // Stop laser but keep scan button disabled until seat/standing is selected
     if(scannerLaser) scannerLaser.classList.remove("scanning");
-    if(scanBtn){ scanBtn.textContent = "Assign seat first"; }
+    if(scanBtn){ scanBtn.textContent = "Select seat or standing"; }
     scanning = false;
 
-    // Show seat/standing assignment panel
+    // Keep scan result visible and show seat assignment panel
     showSeatAssignPanel();
+
+    showToast("Passenger ready to board");
     return;
   }
 
-  // Alight mode
+  // Alight mode - also check for generated QR
+  let generatedQR = null;
+  try {
+    const stored = localStorage.getItem("commutai-generated-qr");
+    if(stored) generatedQR = JSON.parse(stored);
+  } catch(e) {
+    console.error("Failed to load generated QR", e);
+  }
+
+  if(generatedQR && generatedQR.mainPassenger) {
+    const passenger = {
+      id: generatedQR.id || `PSG-${Date.now()}`,
+      name: generatedQR.mainPassenger.name || "Passenger",
+      destination: generatedQR.destination || "Agora",
+      status: "alighted",
+      boardingStop: generatedQR.boardingStop || getCurrentStopName(),
+      alightedTime: now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" }),
+      discount: generatedQR.mainPassenger.discount || "regular",
+      checkinTime: generatedQR.checkinTime || now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" }),
+      seat: generatedQR.seat || "—",
+      seatType: "pending",
+      groupMembers: generatedQR.groupMembers || null,
+    };
+
+    const baseFare = computeFare(passenger.boardingStop, passenger.destination);
+    passenger.alightFare = baseFare * getDiscountMultiplier(passenger.discount);
+
+    dashPassengers = Math.max(0, dashPassengers - 1);
+    saveOccupancyState();
+    renderDashboard();
+    renderMiniCheckins();
+    showScanResult(passenger, "alight-success");
+    showToast("Passenger alighted — fare due shown");
+    
+    // Reset scan button state
+    if(scannerLaser) scannerLaser.classList.remove("scanning");
+    if(scanBtn){ 
+      scanBtn.disabled = false;
+      scanBtn.textContent = "Scan another";
+    }
+    scanning = false;
+    return;
+  }
+
+  // Fallback to simulation
   const simulateDuplicateAlight = alightedList.length > 0 && Math.random() < 0.2;
   const simulateNeverBoarded    = pendingList.length > 0 && Math.random() < 0.15;
 
   if(simulateDuplicateAlight){
     const passenger = alightedList[Math.floor(Math.random()*alightedList.length)];
     showScanResult(passenger, "duplicate-alight");
-    cleanupScan("Scan another");
+    
+    // Reset scan button state
+    if(scannerLaser) scannerLaser.classList.remove("scanning");
+    if(scanBtn){ 
+      scanBtn.disabled = false;
+      scanBtn.textContent = "Scan another";
+    }
+    scanning = false;
     return;
   }
 
   if(simulateNeverBoarded){
     const passenger = pendingList[Math.floor(Math.random()*pendingList.length)];
     showScanResult(passenger, "never-boarded");
-    cleanupScan("Scan another");
+    
+    // Reset scan button state
+    if(scannerLaser) scannerLaser.classList.remove("scanning");
+    if(scanBtn){ 
+      scanBtn.disabled = false;
+      scanBtn.textContent = "Scan another";
+    }
+    scanning = false;
     return;
   }
 
@@ -506,7 +942,14 @@ function performScan(){
   renderMiniCheckins();
   showScanResult(passenger, "alight-success");
   showToast("Passenger alighted — fare due shown");
-  cleanupScan("Scan another");
+  
+  // Reset scan button state
+  if(scannerLaser) scannerLaser.classList.remove("scanning");
+  if(scanBtn){ 
+    scanBtn.disabled = false;
+    scanBtn.textContent = "Scan another";
+  }
+  scanning = false;
 }
 
 function setText(id, value){
@@ -523,51 +966,95 @@ function showScanResult(passenger, resultType){
   if(scanResult) scanResult.hidden = false;
   const head = document.getElementById("scan-result-head");
   const statusText = document.getElementById("scan-result-status");
+  const scanResultBody = document.querySelector(".scan-result-body");
 
-  setText("scan-boarding", passenger.boardingStop || "—");
-  setText("scan-discount", formatDiscountLabel(passenger.discount || selectedDiscount || "regular"));
-  setHidden("fare-due-row", true);
+  // Handle group details if present - render first
+  if(passenger.groupMembers && passenger.groupMembers.length > 0){
+    // Replace scan-result-body with group members list
+    if(scanResultBody){
+      let groupHTML = `
+        <div class="ticket-row"><span>Passengers</span><strong>${passenger.groupMembers.length}</strong></div>
+        <div class="ticket-row"><span>Destination</span><strong>${passenger.destination || "—"}</strong></div>
+        <div class="ticket-row"><span>Boarding stop</span><strong>${passenger.boardingStop || "—"}</strong></div>
+        <div class="ticket-row fare-due-row" id="fare-due-row" ${resultType === "alight-success" ? "" : "hidden"}><span>Fare due</span><strong id="fare-due">₱0.00</strong></div>
+        <div class="ticket-row"><span>Status</span><strong>${resultType === "alight-success" ? "Alighted" : "Checked in"}</strong></div>
+        <div class="ticket-row"><span>Time</span><strong>${passenger.alightedTime || passenger.checkinTime || "—"}</strong></div>
+        <hr style="margin:8px 0; border:none; border-top:1px solid var(--border);">
+      `;
+
+      passenger.groupMembers.forEach(member => {
+        groupHTML += `
+          <div class="ticket-row" style="font-size:12px; margin-top:4px;">
+            <span>Person ${member.number}</span>
+            <strong>${member.name} · ${member.category}</strong>
+          </div>
+        `;
+      });
+
+      scanResultBody.innerHTML = groupHTML;
+      
+      // Set fare for groups if alight-success
+      if(resultType === "alight-success"){
+        setText("fare-due", `₱${passenger.alightFare.toFixed(2)}`);
+      }
+    }
+  } else {
+    // Individual passenger - use original logic
+    setText("scan-boarding", passenger.boardingStop || "—");
+    setText("scan-discount", formatDiscountLabel(passenger.discount || selectedDiscount || "regular"));
+    setHidden("fare-due-row", true);
+    
+    if(resultType === "duplicate-board"){
+      if(head) head.classList.add("error");
+      if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-triangle-exclamation";
+      if(statusText) statusText.textContent = "Duplicate scan rejected";
+      setText("scan-status", "Already checked in");
+      setText("scan-time", passenger.checkinTime || "—");
+    } else if(resultType === "board-success"){
+      if(head) head.classList.remove("error");
+      if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-circle-check";
+      if(statusText) statusText.textContent = "Checked in successfully";
+      setText("scan-status", "Checked in");
+      setText("scan-time", passenger.checkinTime);
+    } else if(resultType === "duplicate-alight"){
+      if(head) head.classList.add("error");
+      if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-triangle-exclamation";
+      if(statusText) statusText.textContent = "Duplicate alight rejected";
+      setText("scan-status", "Already alighted");
+      setText("scan-time", passenger.alightedTime || passenger.checkinTime || "—");
+    } else if(resultType === "never-boarded"){
+      if(head) head.classList.add("error");
+      if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-triangle-exclamation";
+      if(statusText) statusText.textContent = "Ticket not boarded";
+      setText("scan-status", "Not boarded");
+      setText("scan-time", "—");
+    } else if(resultType === "alight-success"){
+      if(head) head.classList.remove("error");
+      if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-circle-check";
+      if(statusText) statusText.textContent = "Fare due calculated";
+      setText("scan-status", "Alighted");
+      setText("scan-time", passenger.alightedTime);
+      setHidden("fare-due-row", false);
+      setText("fare-due", `₱${passenger.alightFare.toFixed(2)}`);
+    }
+
+    setText("scan-name", passenger.name);
+    setText("scan-dest", passenger.destination);
+    setText("scan-seat", passenger.seat || "—");
+  }
+
+  // Common styling for all result types
   if(scanSuccessBadge) scanSuccessBadge.hidden = true;
-
-  if(resultType === "duplicate-board"){
-    if(head) head.classList.add("error");
-    if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-triangle-exclamation";
-    if(statusText) statusText.textContent = "Duplicate scan rejected";
-    setText("scan-status", "Already checked in");
-    setText("scan-time", passenger.checkinTime || "—");
-  } else if(resultType === "board-success"){
-    if(head) head.classList.remove("error");
-    if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-circle-check";
-    if(statusText) statusText.textContent = "Checked in successfully";
-    setText("scan-status", "Checked in");
-    setText("scan-time", passenger.checkinTime);
-    if(scanSuccessBadge) scanSuccessBadge.hidden = false;
-  } else if(resultType === "duplicate-alight"){
-    if(head) head.classList.add("error");
-    if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-triangle-exclamation";
-    if(statusText) statusText.textContent = "Duplicate alight rejected";
-    setText("scan-status", "Already alighted");
-    setText("scan-time", passenger.alightedTime || passenger.checkinTime || "—");
-  } else if(resultType === "never-boarded"){
-    if(head) head.classList.add("error");
-    if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-triangle-exclamation";
-    if(statusText) statusText.textContent = "Ticket not boarded";
-    setText("scan-status", "Not boarded");
-    setText("scan-time", "—");
-  } else if(resultType === "alight-success"){
-    if(head) head.classList.remove("error");
-    if(head?.querySelector("i")) head.querySelector("i").className = "fa-solid fa-circle-check";
-    if(statusText) statusText.textContent = "Fare due calculated";
-    setText("scan-status", "Alighted");
-    setText("scan-time", passenger.alightedTime);
-    setHidden("fare-due-row", false);
-    setText("fare-due", `₱${passenger.alightFare.toFixed(2)}`);
+  if(resultType === "board-success" || resultType === "alight-success"){
     if(scanSuccessBadge) scanSuccessBadge.hidden = false;
   }
 
-  setText("scan-name", passenger.name);
-  setText("scan-dest", passenger.destination);
-  setText("scan-seat", passenger.seat);
+  // Set header styling based on result type
+  if(resultType.includes("error") || resultType.includes("duplicate") || resultType === "never-boarded"){
+    if(head) head.classList.add("error");
+  } else {
+    if(head) head.classList.remove("error");
+  }
 }
 
 /* ---------- Passenger list ---------- */
@@ -617,6 +1104,15 @@ document.querySelectorAll(".filter-chip").forEach(chip=>{
 });
 
 /* ---------- Trip info timeline ---------- */
+function renderTripInfoCaption(){
+  const captionEl = document.getElementById("tripinfo-progress-caption");
+  if(!captionEl) return;
+  const currentIndex = DB.stops.findIndex(s => s.state === "current");
+  const prevStop = DB.stops[Math.max(0, currentIndex - 1)]?.name || DB.stops[0]?.name || "Departure";
+  const nextStop = DB.stops[currentIndex + 1]?.name || DB.stops[DB.stops.length - 1]?.name || "Destination";
+  captionEl.textContent = `Passed ${prevStop} · Next stop: ${nextStop}`;
+}
+
 function renderTimeline(){
   const wrap = document.getElementById("stop-timeline");
   wrap.innerHTML = DB.stops.map(s => `
@@ -628,6 +1124,7 @@ function renderTimeline(){
       </div>
     </div>
   `).join("");
+  renderTripInfoCaption();
 }
 
 /* ---------- Emergency modal ---------- */
@@ -669,6 +1166,7 @@ function tickDashboard(){
   dashProgress = dashProgress >= 96 ? 96 : dashProgress + 1;
   document.getElementById("dash-progress").style.width = dashProgress + "%";
   document.getElementById("tripinfo-progress").style.width = dashProgress + "%";
+  renderTripInfoCaption();
 }
 
 /* ---------- Init ---------- */
@@ -677,213 +1175,8 @@ function init(){
   renderDashboard();
   renderMiniCheckins();
   renderTimeline();
-  initWalkin();
   setInterval(tickDashboard, 4000);
   setInterval(loadOccupancyState, 2000); // Sync occupancy every 2s
 }
 init();
-
-/* ============================================================
-   Walk-in Pickup — temporary QR for unregistered passengers
-   ============================================================ */
-
-let walkinSelectedType = "Regular";
-
-function initWalkin(){
-  // Populate boarding stop dropdown from current route stops
-  const stopSel = document.getElementById("walkin-stop");
-  if(stopSel){
-    DB.stops.forEach(s => {
-      const opt = document.createElement("option");
-      opt.value = s.name;
-      opt.textContent = s.name;
-      stopSel.appendChild(opt);
-    });
-    stopSel.addEventListener("change", updateWalkinFare);
-  }
-
-  // Passenger type toggle buttons
-  document.querySelectorAll(".walkin-type-btn").forEach(btn => {
-    btn.addEventListener("click", () => {
-      document.querySelectorAll(".walkin-type-btn").forEach(b => b.classList.remove("active"));
-      btn.classList.add("active");
-      walkinSelectedType = btn.dataset.ptype;
-      updateWalkinFare();
-    });
-  });
-
-  // Walk-in form submit
-  const walkinForm = document.getElementById("walkin-form");
-  if(walkinForm){
-    walkinForm.addEventListener("submit", (e) => {
-      e.preventDefault();
-      generateWalkinQR();
-    });
-  }
-
-  // QR modal buttons
-  document.getElementById("walkin-qr-board").addEventListener("click", confirmWalkinBoarding);
-  document.getElementById("walkin-qr-close").addEventListener("click", () => {
-    document.getElementById("walkin-qr-modal").classList.remove("show");
-  });
-
-  updateWalkinFare();
-}
-
-function getWalkinDiscountMultiplier(type){
-  if(type === "Student") return 0.80;
-  if(type === "Senior Citizen") return 0.80;
-  if(type === "PWD") return 0.80;
-  return 1.0;
-}
-
-function updateWalkinFare(){
-  const stopSel = document.getElementById("walkin-stop");
-  const fareEl = document.getElementById("walkin-fare-value");
-  if(!stopSel || !fareEl) return;
-  const selectedStop = stopSel.value;
-  const baseFare = computeFare(selectedStop, DB.stops[DB.stops.length - 1].name);
-  const fare = baseFare * getWalkinDiscountMultiplier(walkinSelectedType);
-  fareEl.textContent = `₱${fare.toFixed(2)}`;
-}
-
-function drawWalkinQR(canvas, seed){
-  const ctx = canvas.getContext("2d");
-  const size = canvas.width;
-  const cells = 21;
-  const cell = size / cells;
-  ctx.fillStyle = "#fff";
-  ctx.fillRect(0, 0, size, size);
-  ctx.fillStyle = "#1565C0";
-
-  let s = seed;
-  function rand(){ s = (s * 9301 + 49297) % 233280; return s / 233280; }
-
-  for(let y = 0; y < cells; y++){
-    for(let x = 0; x < cells; x++){
-      const inTopLeft = x < 7 && y < 7;
-      const inTopRight = x >= cells - 7 && y < 7;
-      const inBottomLeft = x < 7 && y >= cells - 7;
-      if(inTopLeft || inTopRight || inBottomLeft){
-        const lx = inTopLeft ? x : inTopRight ? x - (cells - 7) : x;
-        const ly = inBottomLeft ? y - (cells - 7) : y;
-        const border = lx === 0 || lx === 6 || ly === 0 || ly === 6;
-        const core = lx >= 2 && lx <= 4 && ly >= 2 && ly <= 4;
-        if(border || core) ctx.fillRect(x * cell, y * cell, cell, cell);
-      } else {
-        if(rand() > 0.52) ctx.fillRect(x * cell, y * cell, cell, cell);
-      }
-    }
-  }
-}
-
-function randomTmpCode(){
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let out = "TMP-";
-  for(let i = 0; i < 6; i++) out += chars[Math.floor(Math.random() * chars.length)];
-  return out;
-}
-
-let pendingWalkin = null;
-
-function generateWalkinQR(){
-  const nameInput = document.getElementById("walkin-name");
-  const stopSel = document.getElementById("walkin-stop");
-  if(!nameInput || !stopSel) return;
-
-  const name = nameInput.value.trim();
-  const stop = stopSel.value;
-  if(!name){ showToast("Please enter passenger name"); return; }
-
-  const code = randomTmpCode();
-  const baseFare = computeFare(stop, DB.stops[DB.stops.length - 1].name);
-  const fare = baseFare * getWalkinDiscountMultiplier(walkinSelectedType);
-
-  pendingWalkin = {
-    id: "WLK-" + Math.floor(Math.random() * 90000 + 10000),
-    name,
-    type: walkinSelectedType,
-    stop,
-    fare,
-    code,
-    status: "pending",
-  };
-
-  // Populate modal
-  document.getElementById("walkin-qr-code").textContent = code;
-  document.getElementById("walkin-qr-name").textContent = name;
-  document.getElementById("walkin-qr-type").textContent = walkinSelectedType;
-  document.getElementById("walkin-qr-stop").textContent = stop;
-  document.getElementById("walkin-qr-fare").textContent = `₱${fare.toFixed(2)}`;
-
-  const canvas = document.getElementById("walkin-qr-canvas");
-  drawWalkinQR(canvas, code.length * 613 + Date.now() % 999);
-
-  document.getElementById("walkin-qr-modal").classList.add("show");
-}
-
-function confirmWalkinBoarding(){
-  if(!pendingWalkin) return;
-
-  const now = new Date();
-  const timeStr = now.toLocaleTimeString("en-PH", { hour: "2-digit", minute: "2-digit" });
-
-  // Determine seat vs standing
-  let seatType = "seat";
-  let seatLabel;
-  if(dashSeats <= 0 && dashStanding < DB.standingCapacity){
-    seatType  = "standing";
-    seatLabel = "STD";
-    dashStanding++;
-  } else if(dashSeats > 0){
-    seatType  = "seat";
-    seatLabel = `${Math.floor(Math.random() * 25) + 1}${["A","B","C","D"][Math.floor(Math.random() * 4)]}`;
-    dashSeats = Math.max(0, dashSeats - 1);
-  } else {
-    showToast("Bus is full — cannot board walk-in passenger");
-    document.getElementById("walkin-qr-modal").classList.remove("show");
-    pendingWalkin = null;
-    return;
-  }
-
-  // Add to manifest as checked-in walk-in passenger
-  DB.manifest.push({
-    id: pendingWalkin.id,
-    name: pendingWalkin.name,
-    destination: DB.stops[DB.stops.length - 1].name,
-    seat: seatLabel,
-    fare: pendingWalkin.fare,
-    status: "checked",
-    boardingStop: pendingWalkin.stop,
-    checkinTime: timeStr,
-    discount: pendingWalkin.type,
-    seatType,
-    walkin: true,
-  });
-
-  dashPassengers = DB.manifest.filter(p => p.status === "checked").length;
-  
-  // Save occupancy state to localStorage for real-time sync
-  saveOccupancyState();
-  
-  renderDashboard();
-  renderMiniCheckins();
-
-  document.getElementById("walkin-qr-modal").classList.remove("show");
-  const label = seatType === "standing"
-    ? `${pendingWalkin.name} boarded as standing passenger`
-    : `${pendingWalkin.name} boarded — seat ${seatLabel}`;
-  showToast(label);
-
-  // Reset form
-  document.getElementById("walkin-name").value = "";
-  document.getElementById("walkin-stop").selectedIndex = 0;
-  document.querySelectorAll(".walkin-type-btn").forEach(b => b.classList.remove("active"));
-  document.querySelector(".walkin-type-btn[data-ptype='Regular']").classList.add("active");
-  walkinSelectedType = "Regular";
-  updateWalkinFare();
-
-  pendingWalkin = null;
-  goTo("dashboard");
-}
-
+goTo("dashboard");

@@ -211,6 +211,32 @@ button{ font-family: var(--font-body); cursor:pointer;}
 .activity-text strong{ display:block; font-weight:700; font-size:12px;}
 .activity-text span{ color: var(--text-muted); font-size:10.5px;}
 
+/* ============ ID verification review ============ */
+.verification-layout{ display:grid; grid-template-columns: 1.05fr 0.95fr; gap:18px; align-items:start;}
+.verification-list{ display:flex; flex-direction:column; gap:10px; max-height:520px; overflow-y:auto;}
+.verification-card{
+  width:100%; border:1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-muted);
+  padding:14px; text-align:left; display:flex; flex-direction:column; gap:8px;
+}
+.verification-card.active{ border-color: var(--primary-green); box-shadow: inset 0 0 0 1px rgba(46,125,50,0.16); }
+.verification-card-head{ display:flex; justify-content:space-between; align-items:flex-start; gap:10px;}
+.verification-card-title{ display:block; font-size:13px; font-weight:700; color: var(--text);}
+.verification-card-meta{ font-size:11px; color: var(--text-muted); line-height:1.45;}
+.verification-badge{ display:inline-flex; align-items:center; gap:4px; font-size:10px; font-weight:700; padding:5px 9px; border-radius:999px; white-space:nowrap;}
+.verification-badge--pending{ background: rgba(249,168,37,0.14); color: var(--accent-orange);}
+.verification-badge--approved{ background: rgba(46,125,50,0.16); color: var(--primary-green);}
+.verification-badge--rejected{ background: rgba(211,47,47,0.14); color: var(--danger);}
+.verification-preview{
+  min-height:220px; border:1px dashed var(--border); border-radius: var(--radius-md); background: var(--surface-muted);
+  display:flex; align-items:center; justify-content:center; overflow:hidden; color: var(--text-muted); padding:12px;
+}
+.verification-preview img{ width:100%; height:100%; object-fit:cover; border-radius: var(--radius-sm); }
+.verification-preview-placeholder{ font-size:13px; text-align:center; color: var(--text-muted); }
+.verification-detail-list{ display:grid; gap:8px; margin-top:14px;}
+.verification-detail-row{ display:flex; justify-content:space-between; gap:10px; font-size:12px; color: var(--text-muted);}
+.verification-detail-row strong{ color: var(--text); font-weight:700;}
+.verification-actions{ display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;}
+
 /* ============ Manage toolbar / filters ============ */
 .manage-toolbar{ display:flex; align-items:center; gap:14px; margin-bottom:18px; flex-wrap:wrap;}
 .search-bar{
@@ -382,4 +408,160 @@ button{ font-family: var(--font-body); cursor:pointer;}
   .settings-panel{ grid-template-columns: 1fr;}
   .report-grid{ grid-template-columns: repeat(2,1fr);}
   .entity-grid{ grid-template-columns: 1fr;}
+}
+
+
+/* ============ Fraud Detection ============ */
+.fraud-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.fraud-stat-card {
+  background: var(--surface);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 20px 16px;
+  text-align: center;
+  box-shadow: var(--shadow-soft);
+  transition: all var(--dur);
+}
+
+.fraud-stat-card:hover {
+  border-color: var(--primary-green);
+  box-shadow: var(--shadow-pop);
+}
+
+.fraud-stat-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.fraud-stat-value {
+  display: block;
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--primary-green);
+  font-family: var(--font-display);
+}
+
+.fraud-stat-value.fraud-stat-high {
+  color: var(--danger);
+}
+
+.fraud-stat-value.fraud-stat-warning {
+  color: var(--accent-orange);
+}
+
+.fraud-layout {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(400px, 1fr));
+  gap: 20px;
+}
+
+.fraud-risk-card {
+  background: var(--surface-muted);
+  border: 1.5px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  border-left: 4px solid var(--primary-green);
+  transition: all var(--dur);
+}
+
+.fraud-risk-card:hover {
+  box-shadow: var(--shadow-soft);
+  transform: translateY(-2px);
+}
+
+.fraud-risk-card--critical {
+  border-left-color: var(--danger);
+  background: rgba(211, 47, 47, 0.06);
+}
+
+.fraud-risk-card--high {
+  border-left-color: var(--accent-orange);
+  background: rgba(251, 140, 0, 0.06);
+}
+
+.fraud-risk-card--medium {
+  border-left-color: var(--golden-yellow);
+  background: rgba(249, 168, 37, 0.06);
+}
+
+.fraud-risk-card--low {
+  border-left-color: var(--primary-green);
+  background: rgba(46, 125, 50, 0.06);
+}
+
+.fraud-risk-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.fraud-risk-header strong {
+  font-size: 14px;
+  color: var(--text);
+}
+
+.fraud-risk-badge {
+  display: inline-block;
+  padding: 6px 12px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.fraud-risk-badge--critical {
+  background: var(--danger);
+}
+
+.fraud-risk-badge--high {
+  background: var(--accent-orange);
+}
+
+.fraud-risk-badge--medium {
+  background: var(--golden-yellow);
+  color: var(--dark-gray);
+}
+
+.fraud-risk-badge--low {
+  background: var(--primary-green);
+}
+
+.fraud-pattern-card {
+  background: var(--surface-muted);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  margin-bottom: 12px;
+  border-left: 4px solid var(--accent-orange);
+}
+
+.fraud-pattern-card--high {
+  border-left-color: var(--danger);
+  background: rgba(211, 47, 47, 0.06);
+}
+
+.fraud-pattern-card--medium {
+  border-left-color: var(--accent-orange);
+  background: rgba(251, 140, 0, 0.06);
+}
+
+.side-badge--warn {
+  background: var(--accent-orange);
+  color: #fff;
+  font-size: 11px;
+  padding: 4px 8px;
+  border-radius: 4px;
+  margin-left: auto;
 }

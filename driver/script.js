@@ -159,7 +159,6 @@ const DB = {
   manifest: buildManifest(22),
   notifications: [
     { type:"info", icon:"fa-users", title:"Passenger boarding completed", text:"12 passengers boarded at Manolo Fortich Terminal.", time:"8 min ago" },
-    { type:"warn", icon:"fa-road-circle-exclamation", title:"Heavy traffic ahead", text:"Congestion reported along Sayre Highway near Alae.", time:"22 min ago" },
     { type:"info", icon:"fa-flag-checkered", title:"Trip completed", text:"Your 12:40 PM trip to Cagayan de Oro was completed.", time:"1 hr ago" },
     { type:"warn", icon:"fa-clock", title:"Schedule delay", text:"Next departure delayed by 5 minutes due to terminal congestion.", time:"2 hr ago" },
   ],
@@ -674,7 +673,6 @@ function refreshNavBadge(){
 }
 
 const ambientNotifPool = [
-  { type:"warn", icon:"fa-road-circle-exclamation", title:"Heavy traffic ahead", text:"Congestion reported along the route." },
   { type:"info", icon:"fa-clock", title:"Schedule reminder", text:"Next scheduled departure is coming up soon." },
 ];
 function maybeAmbientNotification(){

@@ -105,6 +105,7 @@ h1,h2,h3,h4{ font-family: var(--font-display); color: var(--text); letter-spacin
 }
 .btn-primary:hover{ transform: translateY(-2px); box-shadow: var(--shadow-pop);}
 .btn-primary:active{ transform: translateY(0) scale(0.98);}
+.btn-primary:disabled{ opacity:0.55; cursor:not-allowed; transform:none; box-shadow:none;}
 .auth-guard{ text-align:center; margin-top:26px; font-size:11.5px; color: var(--text-muted); display:flex; align-items:center; justify-content:center; gap:6px;}
 
 .btn-ghost-block{
@@ -150,12 +151,13 @@ h1,h2,h3,h4{ font-family: var(--font-display); color: var(--text); letter-spacin
 .progress-fill{ height:100%; border-radius:8px; background: linear-gradient(90deg, var(--primary-green), var(--golden-yellow)); transition: width 600ms var(--ease);}
 
 .stat-grid{ display:grid; grid-template-columns: repeat(2,1fr); gap:10px; margin-bottom:18px;}
-.stat-card--standing{ background: rgba(46,125,50,0.07); border-color: rgba(46,125,50,0.18);}
-.stat-card--standing .stat-value{ color: var(--primary-green);}
-.stat-card--standing .stat-icon{ color: var(--primary-green); opacity:0.5;}
+.stat-card{
   position:relative; background: var(--surface); border:1px solid var(--border); border-radius: var(--radius-md);
   padding:16px; overflow:hidden; box-shadow: var(--shadow-soft);
 }
+.stat-card--standing{ background: rgba(46,125,50,0.07); border-color: rgba(46,125,50,0.18);}
+.stat-card--standing .stat-value{ color: var(--primary-green);}
+.stat-card--standing .stat-icon{ color: var(--primary-green); opacity:0.5;}
 .stat-label{ display:block; font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:0.03em; color: var(--text-muted);}
 .stat-value{ display:block; font-family: var(--font-display); font-size:28px; font-weight:700; margin-top:6px;}
 .stat-icon{ position:absolute; right:14px; bottom:12px; font-size:26px; color: var(--light-green); opacity:0.7;}
@@ -229,6 +231,44 @@ h1,h2,h3,h4{ font-family: var(--font-display); color: var(--text); letter-spacin
 .ticket-row{ display:flex; justify-content:space-between; font-size:13px;}
 .ticket-row span{ color: var(--text-muted);}
 .ticket-row strong{ font-weight:700;}
+
+/* ============ Boarding type modal ============ */
+#boarding-type-modal{ z-index: 210; }
+#boarding-type-modal .modal-card--boarding-type{ padding:22px 20px 26px; }
+.boarding-type-actions{
+  display:grid;
+  grid-template-columns:1fr 1fr;
+  gap:10px;
+  margin-top:14px;
+  margin-bottom:14px;
+}
+.boarding-type-btn{
+  width:100%;
+  padding:14px 10px;
+  border-radius: var(--radius-md);
+  border:1.5px solid var(--border);
+  background: var(--surface-muted);
+  font-family: var(--font-body);
+  font-weight:800;
+  font-size:13.5px;
+  color: var(--text-muted);
+  cursor:pointer;
+  transition: all var(--dur) var(--ease);
+}
+.boarding-type-btn i{ margin-right:8px; color: var(--primary-green); }
+.boarding-type-btn.active{
+  background: linear-gradient(135deg, var(--primary-green), var(--forest-green));
+  color:#fff;
+  border-color: transparent;
+}
+.boarding-type-btn.active i{ color:#fff; }
+.boarding-type-btn:not(.active):hover{ background: var(--surface); border-color: var(--primary-green);} 
+
+
+.group-form-panel{ margin-top:12px; background: var(--surface); border:1px solid var(--border); border-radius: var(--radius-lg); padding:16px; box-shadow: var(--shadow-soft);}
+.group-form-panel .field{ margin-top:10px; display:block;}
+.group-form-panel textarea{ width:100%; min-height:74px; border:1px solid var(--border); border-radius:12px; padding:10px; resize:vertical; font:inherit;}
+.group-form-panel input[type="number"]{ width:100%; border:1px solid var(--border); border-radius:999px; padding:10px 12px; font:inherit;}
 
 /* ============ Passenger list ============ */
 .search-bar{
@@ -354,65 +394,6 @@ h1,h2,h3,h4{ font-family: var(--font-display); color: var(--text); letter-spacin
   .notch{ display:none;}
 }
 
-/* ============ Walk-in action tile ============ */
-.action-tile--walkin{ background: linear-gradient(145deg, #1565C0, #0D47A1); color:#fff; border:none;}
-.action-tile--walkin i{ color:#fff;}
-.action-tile--walkin span{ color:#fff;}
-
-/* ============ Walk-in screen ============ */
-.walkin-hero{ display:flex; flex-direction:column; align-items:center; text-align:center; padding:16px 0 22px; gap:12px;}
-.walkin-hero-icon{
-  width:64px; height:64px; border-radius:20px;
-  background: linear-gradient(145deg, #1565C0, #0D47A1);
-  display:flex; align-items:center; justify-content:center; color:#fff; font-size:26px;
-  box-shadow: 0 10px 24px rgba(21,101,192,0.3);
-}
-.walkin-hero-text{ font-size:13px; color: var(--text-muted); line-height:1.5; max-width:280px;}
-
-.walkin-form{ display:flex; flex-direction:column; gap:14px;}
-.field-required{ color: var(--danger);}
-
-.walkin-type-row{ display:grid; grid-template-columns: repeat(4,1fr); gap:8px; margin-top:2px;}
-.walkin-type-btn{
-  border:1.5px solid var(--border); border-radius: var(--radius-sm); padding:9px 4px; font-size:11.5px;
-  font-family: var(--font-body); font-weight:700; background: var(--surface); color: var(--text-muted); cursor:pointer;
-  transition: background var(--dur), color var(--dur), border-color var(--dur);
-}
-.walkin-type-btn.active{ background: linear-gradient(135deg, #1565C0, #0D47A1); color:#fff; border-color: transparent;}
-.walkin-type-btn:hover:not(.active){ background: var(--surface-muted);}
-
-.walkin-fare-preview{
-  display:flex; align-items:center; justify-content:space-between;
-  background: rgba(21,101,192,0.08); border:1px solid rgba(21,101,192,0.2);
-  border-radius: var(--radius-md); padding:14px 16px;
-}
-.walkin-fare-label{ font-size:12px; font-weight:700; color: var(--text-muted);}
-.walkin-fare-value{ font-family: var(--font-display); font-size:18px; font-weight:700; color: #1565C0;}
-
-/* ============ Walk-in QR modal ============ */
-.walkin-qr-card{ padding:22px 20px 26px; text-align:center;}
-.walkin-qr-header{ display:flex; align-items:center; justify-content:space-between; margin-bottom:14px;}
-.walkin-qr-badge{
-  display:inline-flex; align-items:center; gap:5px; padding:5px 10px;
-  border-radius:999px; background: rgba(251,140,0,0.12); color: var(--accent-orange);
-  font-size:10.5px; font-weight:700;
-}
-.ticket-brand-sm{ font-family: var(--font-display); font-size:12px; font-weight:700; color: var(--text-muted);}
-
-#walkin-qr-canvas{ border-radius:12px; box-shadow: 0 4px 16px rgba(0,0,0,0.1); margin:0 auto 10px; display:block;}
-.walkin-qr-code{
-  font-family: var(--font-mono); font-size:15px; font-weight:700; letter-spacing:0.08em;
-  color: var(--primary-green); margin-bottom:14px;
-}
-.walkin-qr-details{
-  background: var(--surface-muted); border-radius: var(--radius-md); padding:12px 14px;
-  display:flex; flex-direction:column; gap:8px; margin-bottom:12px; text-align:left;
-}
-.walkin-qr-row{ display:flex; justify-content:space-between; align-items:center; font-size:12px;}
-.walkin-qr-row span{ color: var(--text-muted); font-weight:600;}
-.walkin-qr-row strong{ font-weight:700;}
-
-.walkin-qr-note{ font-size:11px; color: var(--text-muted); line-height:1.5; margin-bottom:16px;}
 
 
 /* ============ Seat / Standing assignment panel ============ */

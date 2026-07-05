@@ -1,7 +1,253 @@
 /* ============================================================
-   CommutAI — System Administrator Dashboard
-   All data is simulated in-memory. No backend/API/database.
+   Fraud Detection & Analysis System
    ============================================================ */
+
+let fraudAlerts = [];
+let fraudScores = {};
+
+function calculateFraudScore(user) {
+  let score = 0;
+  const userId = user.id || user.name;
+  
+  // Check for duplicate ID submissions
+  const discountRequests = getDiscountRequests();
+  const userRequests = discountRequests.filter(r => r.name === user.name);
+  if(userRequests.length > 1) score += 25; // Multiple submissions
+  
+  // Check for rapid submissions (within 1 hour)
+  const recentRequests = userRequests.filter(r => {
+    const diff = Date.now() - r.submittedAt;
+    return diff < 3600000; // 1 hour
+  });
+  if(recentRequests.length > 1) score += 30; // Rapid resubmission
+  
+  // Check for ID type switching (claimed multiple discount types)
+  const uniqueTypes = new Set(userRequests.map(r => r.type));
+  if(uniqueTypes.size > 1) score += 40; // Switching ID types
+  
+  // Check for missing image uploads
+  const noImageRequests = userRequests.filter(r => !r.hasImage);
+  if(noImageRequests.length > 0 && noImageRequests.length === userRequests.length) {
+    score += 20; // Never uploaded image
+  }
+  
+  // Check for rejected submissions followed by resubmission
+  const rejectedThenResubmit = userRequests.filter((r, idx) => {
+    if(idx === 0) return false;
+    const prevRequest = userRequests[idx - 1];
+    return prevRequest.status === "Rejected" && r.status !== "Rejected";
+  });
+  if(rejectedThenResubmit.length > 0) score += 15; // Resubmitting after rejection
+  
+  fraudScores[userId] = score;
+  return score;
+}
+
+function generateFraudAlert(user, reason, severity = "medium") {
+  const alert = {
+    id: `ALERT-${Date.now()}`,
+    userId: user.id,
+    userName: user.name,
+    reason,
+    severity, // low, medium, high, critical
+    timestamp: Date.now(),
+    resolved: false,
+    resolvedBy: null,
+    action: null,
+  };
+  
+  fraudAlerts.unshift(alert);
+  if(fraudAlerts.length > 50) fraudAlerts.pop(); // Keep last 50
+  
+  return alert;
+}
+
+function detectFraudPatterns() {
+  const alerts = [];
+  const discountRequests = getDiscountRequests();
+  
+  // Pattern 1: Duplicate submissions with different names but similar patterns
+  const requestsByName = {};
+  discountRequests.forEach(req => {
+    if(!requestsByName[req.type]) requestsByName[req.type] = [];
+    requestsByName[req.type].push(req);
+  });
+  
+  // Pattern 2: Rapid bulk submissions
+  const timeWindows = {};
+  discountRequests.forEach(req => {
+    const hour = Math.floor(req.submittedAt / 3600000);
+    timeWindows[hour] = (timeWindows[hour] || 0) + 1;
+  });
+  
+  for(const [hour, count] of Object.entries(timeWindows)) {
+    if(count > 5) {
+      alerts.push({
+        pattern: "bulk_submission",
+        count,
+        severity: "high",
+        message: `${count} ID submissions within 1 hour detected`,
+      });
+    }
+  }
+  
+  // Pattern 3: Impossible travel (same person checking in at multiple locations)
+  const busyPassengers = {};
+  DB.users.forEach(user => {
+    const requests = discountRequests.filter(r => r.name === user.name);
+    if(requests.length > 2) {
+      busyPassengers[user.name] = requests.length;
+    }
+  });
+  
+  return alerts;
+}
+
+function analyzeFraudRisk(requests) {
+  const analysis = {
+    totalRequests: requests.length,
+    approved: requests.filter(r => r.status === "Approved").length,
+    rejected: requests.filter(r => r.status === "Rejected").length,
+    pending: requests.filter(r => r.status === "Pending approval").length,
+    withoutImages: requests.filter(r => !r.hasImage).length,
+    highRiskUsers: [],
+    suspiciousPatterns: [],
+  };
+  
+  // Identify high-risk users
+  const userStats = {};
+  requests.forEach(req => {
+    if(!userStats[req.name]) {
+      userStats[req.name] = { count: 0, types: new Set(), rejected: 0 };
+    }
+    userStats[req.name].count++;
+    userStats[req.name].types.add(req.type);
+    if(req.status === "Rejected") userStats[req.name].rejected++;
+  });
+  
+  for(const [name, stats] of Object.entries(userStats)) {
+    const riskLevel = calculateUserRiskLevel(stats, requests.filter(r => r.name === name));
+    if(riskLevel > 50) {
+      analysis.highRiskUsers.push({
+        name,
+        submissions: stats.count,
+        idTypes: Array.from(stats.types),
+        rejected: stats.rejected,
+        riskScore: riskLevel,
+      });
+    }
+  }
+  
+  // Detect suspicious patterns
+  analysis.suspiciousPatterns = detectFraudPatterns();
+  
+  return analysis;
+}
+
+function calculateUserRiskLevel(stats, userRequests) {
+  let risk = 0;
+  
+  // Multiple submissions = higher risk
+  if(stats.count > 2) risk += 20;
+  if(stats.count > 4) risk += 30;
+  
+  // Switching ID types = very suspicious
+  if(stats.types.size > 1) risk += 40;
+  
+  // Rejected submissions = concerning
+  if(stats.rejected > 0) risk += stats.rejected * 15;
+  
+  // Missing images = red flag
+  const noImageCount = userRequests.filter(r => !r.hasImage).length;
+  if(noImageCount > 0) risk += noImageCount * 10;
+  
+  // Rapid resubmissions
+  const sorted = userRequests.sort((a, b) => a.submittedAt - b.submittedAt);
+  for(let i = 1; i < sorted.length; i++) {
+    const timeDiff = sorted[i].submittedAt - sorted[i-1].submittedAt;
+    if(timeDiff < 3600000) { // Less than 1 hour
+      risk += 25;
+    }
+  }
+  
+  return Math.min(100, risk);
+}
+
+function renderFraudDashboard() {
+  const discountRequests = getDiscountRequests();
+  const analysis = analyzeFraudRisk(discountRequests);
+  
+  // Update fraud stats
+  const fraudStatsEl = document.getElementById("fraud-stats");
+  if(fraudStatsEl) {
+    fraudStatsEl.innerHTML = `
+      <div class="fraud-stat-card">
+        <span class="fraud-stat-label">Total Requests</span>
+        <strong class="fraud-stat-value">${analysis.totalRequests}</strong>
+      </div>
+      <div class="fraud-stat-card">
+        <span class="fraud-stat-label">High Risk</span>
+        <strong class="fraud-stat-value fraud-stat-high">${analysis.highRiskUsers.length}</strong>
+      </div>
+      <div class="fraud-stat-card">
+        <span class="fraud-stat-label">Flagged Patterns</span>
+        <strong class="fraud-stat-value fraud-stat-warning">${analysis.suspiciousPatterns.length}</strong>
+      </div>
+      <div class="fraud-stat-card">
+        <span class="fraud-stat-label">No Image Uploads</span>
+        <strong class="fraud-stat-value">${analysis.withoutImages}</strong>
+      </div>
+    `;
+  }
+  
+  // Render high-risk users
+  const riskUsersEl = document.getElementById("fraud-high-risk-users");
+  if(riskUsersEl) {
+    if(analysis.highRiskUsers.length === 0) {
+      riskUsersEl.innerHTML = '<p style="color:var(--text-muted); font-size:13px;">No high-risk users detected.</p>';
+    } else {
+      riskUsersEl.innerHTML = analysis.highRiskUsers.map(user => `
+        <div class="fraud-risk-card fraud-risk-card--${getSeverityClass(user.riskScore)}">
+          <div class="fraud-risk-header">
+            <div>
+              <strong>${user.name}</strong>
+              <span style="font-size:11px; color:var(--text-muted); display:block; margin-top:2px;">
+                ${user.submissions} submissions · ${user.idTypes.join(", ")} · ${user.rejected} rejected
+              </span>
+            </div>
+            <span class="fraud-risk-badge fraud-risk-badge--${getSeverityClass(user.riskScore)}">
+              ${user.riskScore}% risk
+            </span>
+          </div>
+          <div style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-light); display:flex; gap:8px;">
+            <button class="btn-outline" data-block-user="${user.name}"><i class="fa-solid fa-ban"></i> Block</button>
+            <button class="btn-ghost-block" data-flag-user="${user.name}" style="margin-top:0; width:auto; padding:11px 16px;">
+              <i class="fa-solid fa-flag"></i> Flag
+            </button>
+          </div>
+        </div>
+      `).join("");
+    }
+  }
+  
+  // Render suspicious patterns
+  const patternsEl = document.getElementById("fraud-patterns");
+  if(patternsEl) {
+    if(analysis.suspiciousPatterns.length === 0) {
+      patternsEl.innerHTML = '<p style="color:var(--text-muted); font-size:13px;">No suspicious patterns detected.</p>';
+    } else {
+      patternsEl.innerHTML = analysis.suspiciousPatterns.map(pattern => `
+        <div class="fraud-pattern-card fraud-pattern-card--${pattern.severity}">
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+            <i class="fa-solid fa-triangle-exclamation" style="color:#FB8C00;"></i>
+            <strong>${pattern.message}</strong>
+          </div>
+          <span style="font-size:11px; color:var(--text-muted);">Pattern: ${pattern.pattern} | Severity: ${pattern.severity}</span>
+        </div>
+      `).join("");
+    }
+  }
+}
 
 /* ---------- Fake data store ---------- */
 const DB = {
@@ -147,6 +393,13 @@ const ENTITY_CONFIG = {
 
 function initials(name){ return name.split(" ").map(n=>n[0]).slice(0,2).join("").toUpperCase(); }
 
+function getSeverityClass(riskScore) {
+  if(riskScore >= 80) return "critical";
+  if(riskScore >= 60) return "high";
+  if(riskScore >= 40) return "medium";
+  return "low";
+}
+
 /* ---------- Navigation ---------- */
 function goToView(name){
   document.querySelectorAll(".side-link[data-view]").forEach(b => b.classList.toggle("active", b.dataset.view === name));
@@ -223,6 +476,100 @@ function renderNotifications(){
   `).join("");
 }
 
+function getDiscountRequests(){
+  try { return JSON.parse(localStorage.getItem("commutai-discount-requests") || "[]"); } catch { return []; }
+}
+
+function saveDiscountRequests(list){
+  localStorage.setItem("commutai-discount-requests", JSON.stringify(list));
+}
+
+function getVerificationLabel(type){
+  if(type === "student") return "Student";
+  if(type === "senior") return "Senior Citizen";
+  if(type === "pwd") return "PWD";
+  return "General";
+}
+
+function renderDiscountRequests(){
+  const list = getDiscountRequests();
+  const wrap = document.getElementById("discount-requests-list");
+  if(wrap){
+    if(!list.length){
+      wrap.innerHTML = '<p style="color:var(--text-muted); font-size:13px;">No verification requests right now.</p>';
+    } else {
+      wrap.innerHTML = list.slice(0, 3).map(req => `
+        <div class="notif-card" style="margin-bottom:10px;">
+          <div class="notif-icon notif-icon--info"><i class="fa-solid fa-id-card"></i></div>
+          <div class="notif-body">
+            <strong>${req.name} · ${getVerificationLabel(req.type)}</strong>
+            <span>Expiry: ${req.expiryDate} · Status: ${req.status}</span>
+            <span>${req.hasImage ? `Image: ${req.imageName || "uploaded"}` : "No image uploaded"}</span>
+            <div style="display:flex; gap:8px; margin-top:8px;">
+              <button class="btn-outline" data-approve-request="${req.id}">Approve</button>
+              <button class="btn-ghost-block" data-reject-request="${req.id}" style="margin-top:0; width:auto; padding:11px 16px;">Deny</button>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+  }
+
+  const queueWrap = document.getElementById("verification-list");
+  const reviewWrap = document.getElementById("verification-review");
+  const countWrap = document.getElementById("verification-count");
+  if(countWrap){ countWrap.textContent = `${list.length} ${list.length === 1 ? "request" : "requests"}`; }
+
+  if(queueWrap){
+    if(!list.length){
+      queueWrap.innerHTML = '<div class="verification-card"><p style="color:var(--text-muted); font-size:13px;">No verification requests queued.</p></div>';
+    } else {
+      const selected = list.find(req => req.id === selectedVerificationId) || list[0];
+      selectedVerificationId = selected ? selected.id : null;
+      queueWrap.innerHTML = list.map(req => {
+        const statusClass = req.status === "Approved" ? "approved" : req.status === "Rejected" ? "rejected" : "pending";
+        return `
+          <button class="verification-card ${req.id === selectedVerificationId ? "active" : ""}" data-select-verification="${req.id}">
+            <div class="verification-card-head">
+              <div>
+                <strong class="verification-card-title">${req.name}</strong>
+                <span class="verification-card-meta">${getVerificationLabel(req.type)} · ${req.expiryDate}</span>
+              </div>
+              <span class="verification-badge verification-badge--${statusClass}">${req.status || "Pending approval"}</span>
+            </div>
+            <div class="verification-card-meta">${req.hasImage ? "ID image uploaded" : "No image uploaded"}</div>
+          </button>
+        `;
+      }).join("");
+    }
+  }
+
+  if(reviewWrap){
+    const selected = list.find(req => req.id === selectedVerificationId) || list[0] || null;
+    if(!selected){
+      reviewWrap.innerHTML = '<div class="verification-preview"><div class="verification-preview-placeholder">Select a request to review it.</div></div>';
+      return;
+    }
+
+    reviewWrap.innerHTML = `
+      <div class="verification-preview">
+        ${selected.imageDataUrl ? `<img src="${selected.imageDataUrl}" alt="${selected.name} ID preview">` : '<div class="verification-preview-placeholder">No uploaded image</div>'}
+      </div>
+      <div class="verification-detail-list">
+        <div class="verification-detail-row"><span>Passenger</span><strong>${selected.name}</strong></div>
+        <div class="verification-detail-row"><span>ID type</span><strong>${getVerificationLabel(selected.type)}</strong></div>
+        <div class="verification-detail-row"><span>Status</span><strong>${selected.status || "Pending approval"}</strong></div>
+        <div class="verification-detail-row"><span>Expiry</span><strong>${selected.expiryDate}</strong></div>
+        <div class="verification-detail-row"><span>Image</span><strong>${selected.hasImage ? (selected.imageName || "Uploaded") : "Not provided"}</strong></div>
+      </div>
+      <div class="verification-actions">
+        <button class="btn-outline" data-approve-request="${selected.id}"><i class="fa-solid fa-circle-check"></i> Approve</button>
+        <button class="btn-outline" data-reject-request="${selected.id}"><i class="fa-solid fa-circle-xmark"></i> Deny</button>
+      </div>
+    `;
+  }
+}
+
 const logLevels = ["info","info","info","warn","error"];
 const logMessages = [
   "Auth service processed 14 login requests",
@@ -270,6 +617,7 @@ function renderActivity(){
 /* ---------- Generic entity grid rendering ---------- */
 let searchState = {};
 let filterState = { users: "all" };
+let selectedVerificationId = null;
 
 function renderGrid(type){
   const cfg = ENTITY_CONFIG[type];
@@ -377,6 +725,88 @@ document.addEventListener("click", (e)=>{
   if(editBtn){
     const [type, id] = editBtn.dataset.edit.split(":");
     openModal(type, id);
+  }
+
+  const selectBtn = e.target.closest("[data-select-verification]");
+  if(selectBtn){
+    selectedVerificationId = selectBtn.dataset.selectVerification;
+    renderDiscountRequests();
+    return;
+  }
+
+  const approveBtn = e.target.closest("[data-approve-request]");
+  if(approveBtn){
+    const requests = getDiscountRequests().map(req => req.id === approveBtn.dataset.approveRequest ? { ...req, status: "Approved" } : req);
+    saveDiscountRequests(requests);
+    const approved = requests.find(req => req.id === approveBtn.dataset.approveRequest);
+    if(approved){
+      // Update the passenger verification in localStorage to mark as approved
+      const verificationData = {
+        type: approved.type,
+        expiryDate: approved.expiryDate,
+        status: "Approved",
+        approvedAt: Date.now(),
+      };
+      localStorage.setItem("commutai-passenger-verification", JSON.stringify(verificationData));
+      
+      // Also update the generated QR data if it exists to reflect the new discount
+      try {
+        const generatedQR = JSON.parse(localStorage.getItem("commutai-generated-qr") || "{}");
+        if(generatedQR && generatedQR.mainPassenger){
+          const discountLabel = approved.type === "student" ? "Student" : 
+                               approved.type === "senior" ? "Senior Citizen" : 
+                               approved.type === "pwd" ? "PWD" : "Regular";
+          generatedQR.mainPassenger.discount = discountLabel;
+          localStorage.setItem("commutai-generated-qr", JSON.stringify(generatedQR));
+        }
+      } catch(e) {
+        console.log("No existing generated QR to update");
+      }
+    }
+    renderDiscountRequests();
+    showToast("Verification approved ✓ Passenger discount updated");
+  }
+
+  const rejectBtn = e.target.closest("[data-reject-request]");
+  if(rejectBtn){
+    const requests = getDiscountRequests().map(req => req.id === rejectBtn.dataset.rejectRequest ? { ...req, status: "Rejected" } : req);
+    saveDiscountRequests(requests);
+    const rejected = requests.find(req => req.id === rejectBtn.dataset.rejectRequest);
+    if(rejected){
+      // Update the passenger verification to mark as rejected
+      const verificationData = {
+        type: rejected.type,
+        expiryDate: rejected.expiryDate,
+        status: "Rejected",
+        rejectedAt: Date.now(),
+      };
+      localStorage.setItem("commutai-passenger-verification", JSON.stringify(verificationData));
+    }
+    renderDiscountRequests();
+    showToast("Verification denied ✗ Passenger notified");
+  }
+
+  const blockBtn = e.target.closest("[data-block-user]");
+  if(blockBtn){
+    const userName = blockBtn.dataset.blockUser;
+    const user = DB.users.find(u => u.name === userName);
+    if(user){
+      user.status = "Suspended";
+      renderGrid("users");
+      showToast(`${userName} has been blocked`);
+      renderFraudDashboard();
+    }
+    return;
+  }
+
+  const flagBtn = e.target.closest("[data-flag-user]");
+  if(flagBtn){
+    const userName = flagBtn.dataset.flagUser;
+    const reason = "High fraud risk score detected - manual review required";
+    generateFraudAlert({name: userName}, reason, "high");
+    showToast(`${userName} flagged for manual review`);
+    renderFraudDashboard();
+    return;
   }
 });
 
@@ -619,7 +1049,9 @@ function renderAILogs(){
 function init(){
   renderKPIs();
   renderNotifications();
+  renderDiscountRequests();
   renderActivity();
+  renderFraudDashboard(); // Initialize fraud detection
   for(let i=0;i<5;i++) pushLog();
   renderAllGrids();
   renderReport("daily");
@@ -631,6 +1063,7 @@ function init(){
   setInterval(pushLog, 4500);
   setInterval(tickCharts, 6000);
   setInterval(tickAI, 2200);
+  setInterval(renderFraudDashboard, 10000); // Update fraud dashboard every 10 seconds
   tickAI();
 }
 init();

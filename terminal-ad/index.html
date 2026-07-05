@@ -27,7 +27,6 @@
       <button class="side-link active" data-view="dashboard"><i class="fa-solid fa-grip"></i><span>Dashboard</span></button>
       <button class="side-link" data-view="vehicles"><i class="fa-solid fa-bus"></i><span>Vehicles</span></button>
       <button class="side-link" data-view="display"><i class="fa-solid fa-tv"></i><span>Terminal Display</span></button>
-      <button class="side-link" data-view="monitoring"><i class="fa-solid fa-satellite-dish"></i><span>Passenger Monitoring</span></button>
       <button class="side-link" data-view="schedules"><i class="fa-solid fa-calendar-days"></i><span>Schedules</span></button>
       <button class="side-link" data-view="reports"><i class="fa-solid fa-file-lines"></i><span>Reports</span></button>
       <button class="side-link" data-view="notifications"><i class="fa-solid fa-bell"></i><span>Notifications</span><span class="side-badge" id="side-badge">4</span></button>
@@ -153,39 +152,6 @@
             <i class="fa-solid fa-bullhorn"></i>
             <span id="billboard-announcement">Route Manolo Fortich ⇄ Cagayan de Oro has an added trip at 5:30 PM today.</span>
           </div>
-        </div>
-      </section>
-
-      <!-- ============ PASSENGER MONITORING VIEW ============ -->
-      <section class="view" data-view="monitoring">
-        <div class="view-head">
-          <div><h1>Passenger Monitoring</h1><p>Real-time crowd levels across terminal zones</p></div>
-        </div>
-        <div class="monitor-grid">
-          <div class="monitor-card">
-            <span class="monitor-label">Real-time Passenger Count</span>
-            <span class="monitor-value" id="mon-count">184</span>
-            <span class="monitor-sub">Currently at terminal grounds</span>
-          </div>
-          <div class="monitor-card">
-            <span class="monitor-label">Occupancy Percentage</span>
-            <span class="monitor-value" id="mon-occupancy">61%</span>
-            <div class="mini-bar"><div class="mini-bar-fill" id="mon-occupancy-bar" style="width:61%"></div></div>
-          </div>
-          <div class="monitor-card">
-            <span class="monitor-label">Crowd Level</span>
-            <span class="monitor-tag" id="mon-crowd">Moderate</span>
-            <span class="monitor-sub">Updated continuously</span>
-          </div>
-          <div class="monitor-card">
-            <span class="monitor-label">Avg. Waiting Time</span>
-            <span class="monitor-value" id="mon-wait">6 min</span>
-            <span class="monitor-sub">Terminal-wide average</span>
-          </div>
-        </div>
-        <div class="panel" style="margin-top:20px;">
-          <div class="panel-head"><h3>Zone Breakdown</h3></div>
-          <div class="zone-list" id="zone-list"></div>
         </div>
       </section>
 
